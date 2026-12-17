@@ -1,0 +1,45 @@
+# Idle Master Reborn
+
+Idle your Steam games from a Linux terminal so their trading cards drop, without the Steam desktop client.
+
+This is a Linux port of [Idle Master Extended](https://github.com/jonas-med-ett-s/idle_master_extended) by Jonas Nilson, which is itself a fork of [Idle Master](https://github.com/jshackles/idle_master) by jshackles. Both are Windows apps and no longer maintained.
+
+> **Status:** early development. The app builds and runs, but it cannot sign in or idle yet. See the roadmap below.
+
+## How it will work
+
+- You sign in once by scanning a QR code with the Steam mobile app. The app keeps a refresh token, never your password.
+- It reads your badge pages to find games with card drops left.
+- It tells the Steam network you are playing those games, the same way the Steam client does, so you don't need the client running. It works over SSH and in tmux.
+- It keeps the original's idling modes: one game at a time, many at once for games under 2 hours, and fast mode.
+- If you start playing a game on another device, it pauses and resumes when you stop.
+
+## Roadmap
+
+1. Repo skeleton, tooling and CI (this milestone)
+2. Steam sign-in and saved session
+3. Badge scanner
+4. Idle engine
+5. Terminal interface
+6. Packaging and release binaries
+
+## Building from source
+
+You need [Bun](https://bun.sh) (the version in `.bun-version`).
+
+```sh
+bun install
+bun run dev -- --help      # run from source
+bun test                   # run the tests
+bun run build              # build a single binary at dist/idle-master
+```
+
+`bun run build:linux-x64` and `bun run build:linux-arm64` build for a specific architecture. The binaries include the Bun runtime, so they need nothing else installed and are about 110 MB.
+
+## Use at your own risk
+
+Idling games is a grey area under Valve's terms. Tools like this have been used for years, but use it at your own risk.
+
+## License
+
+GPL-2.0, the same as Idle Master Extended. See [LICENSE](LICENSE).
