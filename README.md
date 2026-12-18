@@ -47,6 +47,7 @@ Run `idle-master` with no command in a terminal. It takes over the whole termina
 - Events appear in the log at the top. PgUp and PgDn scroll it, End jumps back to the newest line.
 - The box at the bottom shows what is idling, a countdown to the next drop check, and the drops left.
 - Type `/` to see the commands, and press Tab to complete them: `/start`, `/pause`, `/resume`, `/skip`, `/mode <mode>`, `/sort <order>`, `/max <n>`, `/blacklist`, `/whitelist`, `/private on|off`, `/games`, `/stats`, `/settings`, `/login`, `/logout`, `/help`, `/quit`.
+- `/blacklist` or `/whitelist` on its own opens a picker with every game seen in a scan: arrow keys move, Space ticks a game, typing filters by name, Enter saves and Esc cancels. Private games that are already skipped are shown greyed out. In the whitelist picker you can also type an app ID that isn't listed. `/blacklist add Dota 2` works with names too, and Tab completes them.
 - When the input line is empty, `p` pauses or resumes, `s` skips the current game, and `q` quits.
 - Quitting (`q`, `/quit` or Ctrl+C) always asks first: press `y` or `q` to quit (so `qq` quits quickly), or `n` or Esc to stay. Then it tells Steam you stopped playing.
 - `/login` signs in with a QR code. To sign in with a password, use `idle-master login --password` outside the interface.
@@ -73,8 +74,8 @@ idle-master login --password   # or with account name, password and Steam Guard
 idle-master whoami             # show the account and check the connection
 idle-master games [--all]      # games with drops left (--all: every game with cards)
 idle-master idle [--mode fast] # idle without the interface, until every card has dropped
-idle-master blacklist add 570  # never idle this app ID (also: remove, list)
-idle-master whitelist add 440  # app IDs for whitelist mode (also: remove, list)
+idle-master blacklist add 570  # never idle this game; a name works too (also: remove, list)
+idle-master whitelist add 440  # games for whitelist mode (also: remove, list)
 idle-master config             # show the settings and where they are kept
 idle-master stats              # time idled and cards dropped, all time
 idle-master logout             # delete the saved session
@@ -98,7 +99,7 @@ To idle on a headless Linux machine and keep going after reboots, run `idle-mast
 
 - `session.json`: the saved sign-in, readable only by your user account. It holds a refresh token that Steam accepts for about 200 days, never your password.
 - `config.json`: settings. You can edit it: `mode`, `sort` (`steam`, `most-drops`, `least-hours`, `most-hours`), `maxGames` (1 to 32), `blacklist`, `whitelist`, `skipPrivateGames` (`true` by default).
-- `stats.json`: statistics. `interface.json`: whether the interface was idling when it quit.
+- `games.json`: names of the games seen in scans, for the lists and the picker. `stats.json`: statistics. `interface.json`: whether the interface was idling when it quit.
 - `idle-master.log`: what happened, with timestamps. It rotates at 1 MB and keeps one old file. Tokens and cookies are removed from it.
 
 ## Troubleshooting

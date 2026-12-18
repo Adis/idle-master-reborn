@@ -1,11 +1,6 @@
 import { printSkipped } from "../commands/games.ts";
-import {
-  IDLE_MODES,
-  MAX_GAMES_LIMIT,
-  parseAppId,
-  SORT_ORDERS,
-  settingsPath,
-} from "../config/settings.ts";
+import { IDLE_MODES, MAX_GAMES_LIMIT, SORT_ORDERS, settingsPath } from "../config/settings.ts";
+import { describeAppIds, type KnownGame, resolveAppIds, searchKey } from "../idle/known-games.ts";
 import { describeTotals, StatsTracker } from "../stats/stats.ts";
 import { renderTable } from "../terminal/table.ts";
 import type { AppModel } from "./app-model.ts";
@@ -29,14 +24,14 @@ export const COMMANDS: readonly CommandSpec[] = [
   { name: "max", args: "<1-32>", help: "Most games idled at once" },
   {
     name: "blacklist",
-    args: "add|remove|list",
-    help: "Games never to idle",
+    args: "[add|remove|list]",
+    help: "Games never to idle; alone, opens a picker",
     values: ["add", "remove", "list"],
   },
   {
     name: "whitelist",
-    args: "add|remove|list",
-    help: "App IDs for whitelist mode",
+    args: "[add|remove|list]",
+    help: "Games for whitelist mode; alone, opens a picker",
     values: ["add", "remove", "list"],
   },
   {
@@ -54,8 +49,15 @@ export const COMMANDS: readonly CommandSpec[] = [
   { name: "quit", help: "Stop idling and quit (q)" },
 ];
 
-/** Commands and values that match what is typed so far. */
-export function suggestions(input: string): string[] {
+/** What completion knows besides the commands: game names and the lists. */
+export interface CompletionContext {
+  games: readonly KnownGame[];
+  blacklist: readonly number[];
+  whitelist: readonly number[];
+}
+
+/** Commands, values and game names that match what is typed so far. */
+export function suggestions(input: string, context?: CompletionContext): string[] {
   if (!input.startsWith("/")) return [];
   const [name = "", ...rest] = input.slice(1).split(" ");
   if (rest.length === 0) {
@@ -64,26 +66,51 @@ export function suggestions(input: string): string[] {
     );
   }
   const spec = COMMANDS.find((c) => c.name === name);
-  if (!spec?.values || rest.length > 1) return [];
-  const typed = rest[0] ?? "";
-  return spec.values.filter((v) => v.startsWith(typed)).map((v) => `/${name} ${v}`);
+  if (!spec?.values) return [];
+  if (rest.length === 1) {
+    const typed = rest[0] ?? "";
+    return spec.values.filter((v) => v.startsWith(typed)).map((v) => `/${name} ${v}`);
+  }
+  const action = rest[0];
+  if (context && (name === "blacklist" || name === "whitelist")) {
+    if (action !== "add" && action !== "remove") return [];
+    const typed = searchKey(rest.slice(1).join(" "));
+    const onList = new Set(context[name]);
+    return context.games
+      .filter((g) => (action === "add" ? !onList.has(g.appId) : onList.has(g.appId)))
+      .filter((g) => searchKey(g.name).startsWith(typed))
+      .map((g) => `/${name} ${action} ${g.name}`);
+  }
+  return [];
 }
 
 /** What Tab turns the input into: the longest common start of all matches. */
-export function complete(input: string): string {
-  const matches = suggestions(input).map((s) => s.replace(/ [<[].*$/, "").replace(/ add\|.*$/, ""));
+export function complete(input: string, context?: CompletionContext): string {
+  // Command suggestions carry their argument hint ("/max <1-32>"); game names are whole.
+  const naming = input.split(" ").length > 2;
+  const matches = suggestions(input, context).map((s) => (naming ? s : s.replace(/ [<[].*$/, "")));
   if (matches.length === 0) return input;
   if (matches.length === 1) return `${matches[0]} `;
   let prefix = matches[0] ?? input;
   for (const match of matches) {
-    while (!match.startsWith(prefix)) prefix = prefix.slice(0, -1);
+    while (!match.toLowerCase().startsWith(prefix.toLowerCase())) prefix = prefix.slice(0, -1);
   }
   return prefix.length > input.length ? prefix : input;
 }
 
-/** Runs one typed line. Returns "quit" when the user asked to quit; the caller confirms. */
-export async function runCommand(app: AppModel, input: string): Promise<"quit" | undefined> {
-  return (await dispatch(app, input)) === "quit" ? "quit" : undefined;
+export type CommandResult = "quit" | { pick: "blacklist" | "whitelist" } | undefined;
+
+/**
+ * Runs one typed line. Returns "quit" when the user asked to quit (the caller confirms),
+ * or which list to open the picker for.
+ */
+export async function runCommand(app: AppModel, input: string): Promise<CommandResult> {
+  const result = await dispatch(app, input);
+  if (result === "quit") return "quit";
+  if (typeof result === "object" && result !== null && "pick" in result) {
+    return result as CommandResult;
+  }
+  return undefined;
 }
 
 async function dispatch(app: AppModel, input: string): Promise<unknown> {
@@ -182,8 +209,8 @@ async function dispatch(app: AppModel, input: string): Promise<unknown> {
         `  mode       ${settings.mode}`,
         `  sort       ${settings.sort}`,
         `  maxGames   ${settings.maxGames}`,
-        `  blacklist  ${settings.blacklist.join(", ") || "(empty)"}`,
-        `  whitelist  ${settings.whitelist.join(", ") || "(empty)"}`,
+        `  blacklist  ${describeAppIds(settings.blacklist, app.getState().knownGames) || "(empty)"}`,
+        `  whitelist  ${describeAppIds(settings.whitelist, app.getState().knownGames) || "(empty)"}`,
         `  skipPrivateGames  ${settings.skipPrivateGames}`,
         "",
       ]);
@@ -193,28 +220,37 @@ async function dispatch(app: AppModel, input: string): Promise<unknown> {
 
 async function editList(app: AppModel, list: "blacklist" | "whitelist", args: string[]) {
   const [action, ...rest] = args;
-  const current = app.getState().settings[list];
-  if (action === "list" || action === undefined) {
-    app.log(current.length === 0 ? `The ${list} is empty.` : `${list}: ${current.join(", ")}`);
+  const { settings, knownGames } = app.getState();
+  const current = settings[list];
+  if (action === undefined) return { pick: list };
+  if (action === "list") {
+    app.log(
+      current.length === 0
+        ? `The ${list} is empty.`
+        : `${list}: ${describeAppIds(current, knownGames)}`,
+    );
     return;
   }
   if (action !== "add" && action !== "remove") {
-    app.log(`Use /${list} add, remove or list.`, "warn");
+    app.log(`Use /${list} alone for the picker, or /${list} add, remove or list.`, "warn");
     return;
   }
-  const ids: number[] = [];
-  for (const arg of rest) {
-    const id = parseAppId(arg);
-    if (id === null) return app.log(`'${arg}' is not an app ID.`, "warn");
-    ids.push(id);
+  if (rest.length === 0) {
+    return app.log(`Give app IDs or a game name: /${list} ${action} 570`, "warn");
   }
-  if (ids.length === 0) return app.log(`Give one or more app IDs: /${list} ${action} 570`, "warn");
+  const onList = new Set(current);
+  const resolved = resolveAppIds(
+    rest,
+    action === "remove" ? knownGames.filter((g) => onList.has(g.appId)) : knownGames,
+  );
+  if ("error" in resolved) return app.log(resolved.error, "warn");
   const next = new Set(current);
-  for (const id of ids) {
+  for (const id of resolved.ids) {
     if (action === "add") next.add(id);
     else next.delete(id);
   }
-  const verb = action === "add" ? `Added ${ids.join(", ")} to` : `Removed ${ids.join(", ")} from`;
+  const what = describeAppIds(resolved.ids, knownGames);
+  const verb = action === "add" ? `Added ${what} to` : `Removed ${what} from`;
   await app.updateSettings({ [list]: [...next] }, `${verb} the ${list}.`);
 }
 

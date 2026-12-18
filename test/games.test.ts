@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { run } from "../src/cli.ts";
 import { gamesCommand } from "../src/commands/games.ts";
 import { DEFAULT_SETTINGS, saveSettings } from "../src/config/settings.ts";
+import { loadKnownGames } from "../src/idle/known-games.ts";
 import { saveSession } from "../src/steam/session/store.ts";
 import {
   FakeSteamClient,
@@ -50,6 +51,16 @@ describe("games", () => {
       "",
       "2 games with 4 card drops left.",
     ]);
+  });
+
+  test("remembers every game with cards for names in lists", async () => {
+    const deps = await signedIn();
+    await saveSettings(deps.paths.config, { ...DEFAULT_SETTINGS, blacklist: [570] });
+    await gamesCommand(deps, { all: false });
+    const known = await loadKnownGames(deps.paths.state);
+    expect(known.map((g) => g.appId)).toContain(570);
+    expect(known.map((g) => g.name)).toContain("Team Fortress 2");
+    expect(known.map((g) => g.appId)).not.toContain(753);
   });
 
   test("--all also lists games without drops", async () => {

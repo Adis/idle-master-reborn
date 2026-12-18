@@ -47,12 +47,14 @@ export async function scanWithSkips(
   privateGames: PrivateGames,
   options: Omit<ScanOptions, "skipAppIds" | "onSkip"> & {
     onSkipped?: (games: SkippedGame[]) => void;
+    /** Every game with cards the scan found, skipped ones included. */
+    onGames?: (games: BadgeGame[]) => void;
   } = {},
 ): Promise<BadgeGame[]> {
   const blacklist = new Set(settings.blacklist);
   const privateIds = new Set(settings.skipPrivateGames ? await privateGames.ids() : []);
   const skipped: SkippedGame[] = [];
-  const { onSkipped, ...scanOptions } = options;
+  const { onSkipped, onGames, ...scanOptions } = options;
   const games = await scanBadges(community, {
     ...scanOptions,
     skipAppIds: [...blacklist, ...privateIds],
@@ -60,5 +62,6 @@ export async function scanWithSkips(
       skipped.push({ ...game, reason: blacklist.has(game.appId) ? "blacklisted" : "private" }),
   });
   onSkipped?.(skipped);
+  onGames?.([...games, ...skipped.map(({ reason: _, ...game }) => game)]);
   return games;
 }

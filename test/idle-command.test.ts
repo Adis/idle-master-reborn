@@ -7,6 +7,7 @@ import type { Deps } from "../src/commands/deps.ts";
 import { idleCommand } from "../src/commands/idle.ts";
 import { configCommand, listCommand } from "../src/commands/settings.ts";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "../src/config/settings.ts";
+import { saveKnownGames } from "../src/idle/known-games.ts";
 import { saveSession } from "../src/steam/session/store.ts";
 import {
   FakeClock,
@@ -174,6 +175,40 @@ describe("blacklist and whitelist", () => {
     expect((await loadSettings(deps.paths.config)).blacklist).toEqual([570]);
   });
 
+  test("takes game names from earlier scans and shows them", async () => {
+    const deps = await testDeps();
+    await saveKnownGames(deps.paths.state, [
+      { appId: 570, name: "Dota 2", cardsRemaining: 3, hoursPlayed: 1 },
+      { appId: 220, name: "Half-Life 2", cardsRemaining: 0, hoursPlayed: 2 },
+      { appId: 340, name: "Half-Life 2: Lost Coast", cardsRemaining: 0, hoursPlayed: 0 },
+    ]);
+    expect(await listCommand(deps, "blacklist", "add", ["dota", "2"])).toBe(0);
+    expect(await listCommand(deps, "blacklist", "add", ["halflife"])).toBe(1);
+    expect(await listCommand(deps, "blacklist", "add", ["Half-Life", "2"])).toBe(0);
+    expect(await listCommand(deps, "blacklist", "add", ["portal"])).toBe(1);
+    await listCommand(deps, "blacklist", "add", ["440"]);
+    await listCommand(deps, "blacklist", "list", []);
+    expect(await listCommand(deps, "blacklist", "remove", ["lost"])).toBe(1);
+    await listCommand(deps, "blacklist", "remove", ["half"]);
+    expect(deps.lines).toEqual([
+      "Added Dota 2 (570) to the blacklist.",
+      "'halflife' could be Half-Life 2 (220), Half-Life 2: Lost Coast (340). Give more of the name or the app ID.",
+      "Added Half-Life 2 (220) to the blacklist.",
+      "No game called 'portal'. Use the app ID, or a name from the last scan.",
+      "Added 440 to the blacklist.",
+      "blacklist (never idled): Dota 2 (570), Half-Life 2 (220), 440",
+      "No game called 'lost'. Use the app ID, or a name from the last scan.",
+      "Removed Half-Life 2 (220) from the blacklist.",
+    ]);
+    expect((await loadSettings(deps.paths.config)).blacklist).toEqual([570, 440]);
+  });
+
+  test("a name with no scan yet says where names come from", async () => {
+    const deps = await testDeps();
+    expect(await listCommand(deps, "blacklist", "add", ["dota"])).toBe(1);
+    expect(deps.lines[0]).toMatch(/no game names are known yet/);
+  });
+
   test("an empty list says so", async () => {
     const deps = await testDeps();
     await listCommand(deps, "whitelist", "list", []);
@@ -183,7 +218,6 @@ describe("blacklist and whitelist", () => {
   test("bad input is a usage error and changes nothing", async () => {
     const deps = await testDeps();
     const cli = (args: string[]) => run(args, () => deps);
-    expect((await cli(["blacklist", "add", "dota"])).exitCode).toBe(2);
     expect((await cli(["blacklist", "add"])).exitCode).toBe(2);
     expect((await cli(["whitelist"])).exitCode).toBe(2);
     expect((await cli(["whitelist", "list", "570"])).exitCode).toBe(2);

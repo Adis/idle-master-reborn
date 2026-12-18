@@ -14,6 +14,13 @@ import {
 import { EngineControl } from "../idle/control.ts";
 import { describeEvent } from "../idle/describe.ts";
 import { type EngineEvent, runEngine } from "../idle/engine.ts";
+import {
+  describeAppIds,
+  type KnownGame,
+  loadKnownGames,
+  mergeKnownGames,
+  rememberGames,
+} from "../idle/known-games.ts";
 import type { SkippedGame } from "../idle/skips.ts";
 import { isFatal, steamEngineDeps } from "../idle/steam-engine.ts";
 import { StatsTracker, type Totals } from "../stats/stats.ts";
@@ -62,6 +69,8 @@ export interface AppState {
   lastScan: BadgeGame[] | null;
   /** Games the last scan left out, and why. */
   skipped: SkippedGame[];
+  /** Every game with cards seen in any scan, for names in lists and the picker. */
+  knownGames: KnownGame[];
   dropsLeft: number | null;
   run: Totals;
   allTime: (Totals & { runs: number }) | null;
@@ -96,6 +105,7 @@ export class AppModel {
       idling: null,
       lastScan: null,
       skipped: [],
+      knownGames: [],
       dropsLeft: null,
       run: { idledMs: 0, cardsDropped: 0, gamesFinished: 0 },
       allTime: null,
@@ -104,7 +114,9 @@ export class AppModel {
   }
 
   static async create(deps: Deps): Promise<AppModel> {
-    return new AppModel(deps, await loadSettings(deps.paths.config));
+    const model = new AppModel(deps, await loadSettings(deps.paths.config));
+    model.#set({ knownGames: await loadKnownGames(deps.paths.state) });
+    return model;
   }
 
   // Store for useSyncExternalStore.
@@ -208,6 +220,12 @@ export class AppModel {
         log: (message) => this.log(message, "dim"),
         emit: (event) => this.#onEvent(event),
         onSkipped: (skipped) => this.#set({ skipped }),
+        onGames: (games) => {
+          rememberGames(this.deps.paths.state, games).then(
+            (knownGames) => this.#set({ knownGames }),
+            () => this.#set({ knownGames: mergeKnownGames(this.#state.knownGames, games) }),
+          );
+        },
       }),
       stop.signal,
       this.#control,
@@ -266,6 +284,24 @@ export class AppModel {
     this.log(message);
     if (this.#engine) this.#control.update(settings);
     else this.#control.settings = settings;
+  }
+
+  /** Saves a list from the picker and says what changed. */
+  saveList(list: "blacklist" | "whitelist", ids: number[]): Promise<void> {
+    const before = new Set(this.#state.settings[list]);
+    const after = new Set(ids);
+    const added = ids.filter((id) => !before.has(id));
+    const removed = [...before].filter((id) => !after.has(id));
+    if (added.length === 0 && removed.length === 0) {
+      this.log(`No changes to the ${list}.`, "dim");
+      return Promise.resolve();
+    }
+    const known = this.#state.knownGames;
+    const parts = [
+      added.length > 0 ? `added ${describeAppIds(added, known)}` : null,
+      removed.length > 0 ? `removed ${describeAppIds(removed, known)}` : null,
+    ].filter(Boolean);
+    return this.updateSettings({ [list]: ids }, `Saved the ${list}: ${parts.join("; ")}.`);
   }
 
   setMode(mode: IdleMode): Promise<void> {

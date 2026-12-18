@@ -2,7 +2,14 @@ import { Box, Text, useApp, useInput, useWindowSize } from "ink";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { formatDuration } from "../stats/stats.ts";
 import type { AppModel, AppState, LogLine, Tone } from "./app-model.ts";
-import { complete, runCommand, suggestions } from "./commands.ts";
+import { type CompletionContext, complete, runCommand, suggestions } from "./commands.ts";
+import {
+  openPicker,
+  type PickerItem,
+  type PickerState,
+  pickerKey,
+  visibleItems,
+} from "./picker.ts";
 
 const TONE_COLOR: Record<Tone, string | undefined> = {
   normal: undefined,
@@ -35,6 +42,12 @@ export function App({ model, now = Date.now }: AppProps) {
     confirmRef.current = value;
     setConfirmState(value);
   };
+  const [picker, setPickerState] = useState<PickerState | null>(null);
+  const pickerRef = useRef<PickerState | null>(null);
+  const setPicker = (value: PickerState | null) => {
+    pickerRef.current = value;
+    setPickerState(value);
+  };
   const [quitting, setQuitting] = useState<"no" | "stopping" | "done">("no");
   const [busy, setBusy] = useState(false);
   // How many lines the log is scrolled back from the newest; 0 follows new lines.
@@ -55,7 +68,9 @@ export function App({ model, now = Date.now }: AppProps) {
     setInput("");
     setBusy(true);
     try {
-      if ((await runCommand(model, line)) === "quit") setConfirmQuit(true);
+      const result = await runCommand(model, line);
+      if (result === "quit") setConfirmQuit(true);
+      else if (result) setPicker(openPicker(result.pick, model.getState()));
     } catch (error) {
       model.log(error instanceof Error ? error.message : String(error), "error");
     } finally {
@@ -76,6 +91,24 @@ export function App({ model, now = Date.now }: AppProps) {
       setConfirmQuit(true);
       return;
     }
+    const open = pickerRef.current;
+    if (open) {
+      const next = pickerKey(open, char, key, logRows - 2);
+      if (next === "cancel") {
+        setPicker(null);
+        model.log(`Closed the ${open.list} without saving.`, "dim");
+      } else if ("save" in next) {
+        setPicker(null);
+        void model
+          .saveList(open.list, next.save)
+          .catch((error) =>
+            model.log(error instanceof Error ? error.message : String(error), "error"),
+          );
+      } else {
+        setPicker(next);
+      }
+      return;
+    }
     if (key.pageUp) return setScroll((n) => Math.min(n + logRows - 1, maxScroll));
     if (key.pageDown) return setScroll((n) => Math.max(0, n - (logRows - 1)));
     if (key.end && input === "") return setScroll(0);
@@ -86,14 +119,15 @@ export function App({ model, now = Date.now }: AppProps) {
       if (!char.startsWith("/")) return;
     }
     if (key.return) return void submit(input);
-    if (key.tab) return setInput(complete(input));
+    if (key.tab) return setInput(complete(input, completionContext(model.getState())));
     if (key.escape) return setInput("");
     if (key.backspace || key.delete) return setInput(input.slice(0, -1));
     if (char && !key.ctrl && !key.meta) setInput(input + char);
   });
 
-  const matches = suggestions(input);
-  const helpLines = confirmQuit || quitting !== "no" ? 0 : Math.max(1, Math.min(matches.length, 8));
+  const matches = suggestions(input, completionContext(state));
+  const helpLines =
+    confirmQuit || quitting !== "no" || picker ? 0 : Math.max(1, Math.min(matches.length, 8));
   // Title, status box (4), input line, help or suggestions.
   const logRows = Math.max(1, rows - 1 - 4 - 1 - helpLines);
   const maxScroll = Math.max(0, state.log.length - logRows);
@@ -108,11 +142,15 @@ export function App({ model, now = Date.now }: AppProps) {
       <Text color="gray" wrap="truncate-end">
         Idle Master{offset > 0 ? `  ·  scrolled back ${offset} lines, End returns` : ""}
       </Text>
-      <Box flexDirection="column" height={logRows} overflow="hidden">
-        {shown.map((line) => (
-          <LogRow key={line.id} line={line} />
-        ))}
-      </Box>
+      {picker ? (
+        <PickerView picker={picker} rows={logRows} />
+      ) : (
+        <Box flexDirection="column" height={logRows} overflow="hidden">
+          {shown.map((line) => (
+            <LogRow key={line.id} line={line} />
+          ))}
+        </Box>
+      )}
       <StatusBox state={state} now={now} />
       {quitting === "done" ? null : quitting === "stopping" ? (
         <Text color="gray">Stopping and telling Steam…</Text>
@@ -120,6 +158,12 @@ export function App({ model, now = Date.now }: AppProps) {
         <Text>
           <Text color="yellow">Quit?</Text> Idling stops and Steam is told you stopped.{" "}
           <Text bold>y</Text> or <Text bold>q</Text> to quit, <Text bold>n</Text> to stay
+        </Text>
+      ) : picker ? (
+        <Text wrap="truncate-end">
+          <Text color="cyan">{"filter: "}</Text>
+          {picker.filter}
+          <Text inverse> </Text>
         </Text>
       ) : (
         <Box flexDirection="column">
@@ -144,6 +188,81 @@ export function App({ model, now = Date.now }: AppProps) {
         </Box>
       )}
     </Box>
+  );
+}
+
+function completionContext(state: AppState): CompletionContext {
+  return {
+    games: state.knownGames,
+    blacklist: state.settings.blacklist,
+    whitelist: state.settings.whitelist,
+  };
+}
+
+const PICKER_TITLE = {
+  blacklist: "Blacklist: games never idled",
+  whitelist: "Whitelist: games idled in whitelist mode",
+} as const;
+
+/** The list picker, in place of the log. */
+function PickerView({ picker, rows }: { picker: PickerState; rows: number }) {
+  const visible = visibleItems(picker);
+  const listRows = Math.max(1, rows - 2);
+  const cursor = Math.min(picker.cursor, Math.max(0, visible.length - 1));
+  const first = Math.max(0, Math.min(cursor - Math.floor(listRows / 2), visible.length - listRows));
+  const page = visible.slice(first, first + listRows);
+  const nameWidth = Math.min(40, Math.max(4, ...visible.map((i) => i.name.length)));
+  return (
+    <Box flexDirection="column" height={rows} overflow="hidden">
+      <Text wrap="truncate-end">
+        <Text bold>{PICKER_TITLE[picker.list]}</Text>
+        <Text color="gray">
+          {"  ·  "}
+          {picker.chosen.size} chosen · ↑↓ move · Space toggle · type to filter
+          {picker.list === "whitelist" ? " or give an app ID" : ""} · Enter save · Esc cancel
+        </Text>
+      </Text>
+      {visible.length === 0 ? (
+        <Text color="gray">
+          {picker.items.length === 0
+            ? "No games known yet. They show up after the first scan; you can type an app ID."
+            : "Nothing matches the filter."}
+        </Text>
+      ) : (
+        page.map((item, i) => (
+          <PickerRow
+            key={item.appId}
+            item={item}
+            chosen={picker.chosen.has(item.appId)}
+            current={first + i === cursor}
+            nameWidth={nameWidth}
+          />
+        ))
+      )}
+    </Box>
+  );
+}
+
+function PickerRow(props: {
+  item: PickerItem;
+  chosen: boolean;
+  current: boolean;
+  nameWidth: number;
+}) {
+  const { item, chosen, current, nameWidth } = props;
+  const name = item.name.length > nameWidth ? `${item.name.slice(0, nameWidth - 1)}…` : item.name;
+  const details = [
+    String(item.appId).padStart(7),
+    item.cardsRemaining === null ? "" : `${item.cardsRemaining} drops left`.padStart(14),
+    item.hoursPlayed === null ? "" : `${item.hoursPlayed.toFixed(1)} h`.padStart(9),
+  ].join("  ");
+  const box = item.locked ? "[-]" : chosen ? "[x]" : "[ ]";
+  return (
+    <Text wrap="truncate-end" inverse={current} {...(item.locked ? { color: "gray" } : {})}>
+      {current ? "› " : "  "}
+      {box} {name.padEnd(nameWidth)} {details}
+      {item.locked ? `  ${item.locked}, skipped already` : ""}
+    </Text>
   );
 }
 

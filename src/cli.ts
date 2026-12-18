@@ -40,10 +40,10 @@ Commands:
   idle            Idle games until every card has dropped (Ctrl+C stops)
   idle --mode <mode>
                   Use another mode for this run: ${IDLE_MODES.join(", ")}
-  blacklist add|remove <appid>…
-                  Games never to idle
+  blacklist add|remove <appid>… | <name>
+                  Games never to idle (names come from the last scan)
   blacklist list
-  whitelist add|remove <appid>…
+  whitelist add|remove <appid>… | <name>
                   Games for whitelist mode
   whitelist list
   config          Show the settings and where they are kept

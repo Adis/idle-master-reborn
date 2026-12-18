@@ -5,6 +5,7 @@ import { stripVTControlCharacters } from "node:util";
 import { cleanup, render } from "ink-testing-library";
 import type { Deps } from "../../src/commands/deps.ts";
 import { loadSettings } from "../../src/config/settings.ts";
+import { saveKnownGames } from "../../src/idle/known-games.ts";
 import { saveSession } from "../../src/steam/session/store.ts";
 import { App } from "../../src/ui/App.tsx";
 import { AppModel } from "../../src/ui/app-model.ts";
@@ -193,6 +194,65 @@ describe("interface", () => {
     await until(() => frame().includes("Quit?"));
     ui.stdin.write("q");
     await until(() => client.loggedOff);
+  });
+
+  test("/blacklist opens the picker; Space and Enter save, Esc leaves it unsaved", async () => {
+    const deps = await testDeps();
+    await saveKnownGames(deps.paths.state, [
+      { appId: 570, name: "Dota 2", cardsRemaining: 3, hoursPlayed: 10 },
+      { appId: 440, name: "Team Fortress 2", cardsRemaining: 0, hoursPlayed: 1 },
+    ]);
+    const model = await AppModel.create(deps);
+    const ui = render(<App model={model} />);
+    const frame = () => plain(ui.lastFrame() ?? "");
+    debugFrame = frame;
+    const type = (text: string) => {
+      for (const ch of text) ui.stdin.write(ch);
+    };
+
+    type("/blacklist");
+    await until(() => frame().includes("> /blacklist"));
+    ui.stdin.write("\r");
+    await until(() => frame().includes("Blacklist: games never idled"));
+    expect(frame()).toContain("[ ] Dota 2");
+    expect(frame()).toContain("3 drops left");
+
+    type("team");
+    await until(() => frame().includes("filter: team"));
+    expect(frame()).not.toContain("Dota 2");
+    ui.stdin.write(" ");
+    await until(() => frame().includes("[x] Team Fortress 2"));
+    ui.stdin.write("\r");
+    await until(() => model.getState().settings.blacklist.length === 1);
+    expect(model.getState().settings.blacklist).toEqual([440]);
+    await until(() => frame().includes("Saved the blacklist: added Team Fortress 2 (440)."));
+    expect((await loadSettings(deps.paths.config)).blacklist).toEqual([440]);
+
+    type("/blacklist");
+    ui.stdin.write("\r");
+    await until(() => frame().includes("[x] Team Fortress 2"));
+    ui.stdin.write("q");
+    ui.stdin.write(" ");
+    ui.stdin.write("\u001b");
+    await until(() => frame().includes("Closed the blacklist without saving."));
+    expect(model.getState().settings.blacklist).toEqual([440]);
+  });
+
+  test("Tab completes game names after /blacklist add", async () => {
+    const deps = await testDeps();
+    await saveKnownGames(deps.paths.state, [
+      { appId: 570, name: "Dota 2", cardsRemaining: 3, hoursPlayed: 10 },
+    ]);
+    const model = await AppModel.create(deps);
+    const ui = render(<App model={model} />);
+    const frame = () => plain(ui.lastFrame() ?? "");
+    debugFrame = frame;
+    for (const ch of "/blacklist add do") ui.stdin.write(ch);
+    await until(() => frame().includes("/blacklist add Dota 2"));
+    ui.stdin.write("\t");
+    await until(() => frame().includes("> /blacklist add Dota 2"));
+    ui.stdin.write("\r");
+    await until(() => model.getState().settings.blacklist.includes(570));
   });
 
   test("typing / lists matching commands", async () => {
