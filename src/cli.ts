@@ -2,6 +2,7 @@
 import { parseArgs } from "node:util";
 import pkg from "../package.json" with { type: "json" };
 import { type Deps, realDeps } from "./commands/deps.ts";
+import { gamesCommand } from "./commands/games.ts";
 import { loginCommand } from "./commands/login.ts";
 import { logoutCommand } from "./commands/logout.ts";
 import { whoamiCommand } from "./commands/whoami.ts";
@@ -22,6 +23,10 @@ Commands:
   login --password
                   Sign in with account name, password and Steam Guard
   whoami          Show the signed-in account and check the connection
+  games           List games with card drops left
+  games --all     Also list games with no drops left
+  games --save-pages <folder>
+                  Also save the raw badge pages, for test samples
   logout          Delete the saved session
 
 Options:
@@ -37,11 +42,18 @@ export interface CliResult {
   stderr?: string;
 }
 
-const COMMANDS = ["login", "whoami", "logout"] as const;
+const COMMANDS = ["login", "whoami", "games", "logout"] as const;
 type Command = (typeof COMMANDS)[number];
 
 export async function run(argv: string[], deps: () => Deps = realDeps): Promise<CliResult> {
-  let values: { version?: boolean; help?: boolean; paths?: boolean; password?: boolean };
+  let values: {
+    version?: boolean;
+    help?: boolean;
+    paths?: boolean;
+    password?: boolean;
+    all?: boolean;
+    "save-pages"?: string;
+  };
   let positionals: string[];
   try {
     ({ values, positionals } = parseArgs({
@@ -51,6 +63,8 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
         help: { type: "boolean", short: "h" },
         paths: { type: "boolean" },
         password: { type: "boolean" },
+        all: { type: "boolean" },
+        "save-pages": { type: "string" },
       },
       strict: true,
       allowPositionals: true,
@@ -71,6 +85,9 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
   if (!isCommand(command)) return usageError(`Unknown command '${command}'`);
   if (rest.length > 0) return usageError(`Unexpected argument '${rest[0]}'`);
   if (values.password && command !== "login") return usageError("--password only goes with login");
+  if ((values.all || values["save-pages"] !== undefined) && command !== "games") {
+    return usageError("--all and --save-pages only go with games");
+  }
 
   try {
     const d = deps();
@@ -79,6 +96,13 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
         return { exitCode: await loginCommand(d, { password: values.password === true }) };
       case "whoami":
         return { exitCode: await whoamiCommand(d) };
+      case "games":
+        return {
+          exitCode: await gamesCommand(d, {
+            all: values.all === true,
+            ...(values["save-pages"] !== undefined ? { savePages: values["save-pages"] } : {}),
+          }),
+        };
       case "logout":
         return { exitCode: await logoutCommand(d) };
     }

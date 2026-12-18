@@ -20,7 +20,7 @@ test("requests the badge page with the cookies", async () => {
     return new Response(signedInBadgePage());
   });
   expect(await client.badgePageSignedIn()).toBe(true);
-  expect(calls[0]?.url).toBe(`https://steamcommunity.com/profiles/${STEAM_ID}/badges/`);
+  expect(calls[0]?.url).toBe(`https://steamcommunity.com/profiles/${STEAM_ID}/badges/?l=english`);
   expect(calls[0]?.init?.headers).toEqual({ Cookie: "sessionid=abc" });
 });
 

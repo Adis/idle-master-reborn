@@ -1,8 +1,8 @@
-import { CommunityClient } from "../steam/community/web.ts";
-import { connect, SessionRejectedError } from "../steam/session/connection.ts";
-import { loadSession, saveSession } from "../steam/session/store.ts";
-import { deviceName, tokenExpiry } from "../steam/session/token.ts";
+import { SessionRejectedError } from "../steam/session/connection.ts";
+import { loadSession } from "../steam/session/store.ts";
+import { tokenExpiry } from "../steam/session/token.ts";
 import type { Deps } from "./deps.ts";
+import { withSteamSession } from "./steam-session.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -16,38 +16,19 @@ export async function whoamiCommand(deps: Deps): Promise<number> {
   deps.out(`Account:  ${saved.accountName} (${saved.steamId})`);
   deps.out(`Session:  ${describeExpiry(tokenExpiry(saved.refreshToken), deps.now())}`);
 
-  const client = deps.createSteamClient();
-  // Saves of renewed tokens, awaited before returning: the CLI exits right after.
-  let pendingSave: Promise<void> = Promise.resolve();
   try {
-    const connected = await connect(client, {
-      refreshToken: saved.refreshToken,
-      machineName: deviceName(deps.hostname),
-      onRefreshToken: (refreshToken) => {
-        pendingSave = pendingSave.then(() =>
-          saveSession(deps.paths.config, {
-            ...saved,
-            refreshToken,
-            savedAt: deps.now().toISOString(),
-          }),
-        );
-      },
+    return await withSteamSession(deps, saved, async ({ connected, community }) => {
+      deps.out(`Steam:    connected${connected.personaName ? ` as ${connected.personaName}` : ""}`);
+      const signedIn = await community.badgePageSignedIn();
+      deps.out(`Website:  ${signedIn ? "badge page: signed in" : "badge page: NOT signed in"}`);
+      return signedIn ? 0 : 1;
     });
-    deps.out(`Steam:    connected${connected.personaName ? ` as ${connected.personaName}` : ""}`);
-
-    const community = new CommunityClient(connected.steamId, connected.cookies, deps.fetch);
-    const signedIn = await community.badgePageSignedIn();
-    deps.out(`Website:  ${signedIn ? "badge page: signed in" : "badge page: NOT signed in"}`);
-    return signedIn ? 0 : 1;
   } catch (error) {
     if (error instanceof SessionRejectedError) {
       deps.out(`Steam:    ${error.message}`);
       return 1;
     }
     throw error;
-  } finally {
-    client.logOff();
-    await pendingSave;
   }
 }
 
