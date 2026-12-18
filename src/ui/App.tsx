@@ -82,7 +82,8 @@ export function App({ model, now = Date.now }: AppProps) {
     const input = inputRef.current;
     if (quittingRef.current) return;
     if (confirmRef.current) {
-      if (char === "y" || char === "Y") void quit();
+      // q confirms too, so qq quits quickly.
+      if (char === "y" || char === "Y" || char === "q" || char === "Q") void quit();
       else if (char === "n" || char === "N" || key.escape) setConfirmQuit(false);
       return;
     }
@@ -156,7 +157,7 @@ export function App({ model, now = Date.now }: AppProps) {
       ) : confirmQuit ? (
         <Text>
           <Text color="yellow">Quit?</Text> Idling stops and Steam is told you stopped.{" "}
-          <Text bold>y</Text>/<Text bold>n</Text>
+          <Text bold>y</Text> or <Text bold>q</Text> to quit, <Text bold>n</Text> to stay
         </Text>
       ) : picker ? (
         <Text wrap="truncate-end">
