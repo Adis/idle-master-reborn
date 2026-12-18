@@ -42,10 +42,9 @@ That's it. The next time you open `idle-master`, it carries on the way you left 
 
 ## The interface
 
-Run `idle-master` with no command in a terminal. It takes over the whole terminal until you quit, then gives your previous screen back. The first time, type `/start` to begin idling. After that it opens the way you left it: if it was idling when you quit, it starts idling again; if not, it waits for `/start`.
+Run `idle-master` with no command in a terminal. The first time, type `/start` to begin idling. After that it opens the way you left it: if it was idling when you quit, it starts idling again; if not, it waits for `/start`.
 
-- Events appear in the log at the top. PgUp and PgDn scroll it, End jumps back to the newest line.
-- The box at the bottom shows what is idling, a countdown to the next drop check, and the drops left.
+- Events scroll by as they happen. The box at the bottom shows what is idling, a countdown to the next drop check, and the drops left.
 - Type `/` to see the commands, and press Tab to complete them: `/start`, `/pause`, `/resume`, `/skip`, `/mode <mode>`, `/sort <order>`, `/max <n>`, `/blacklist`, `/whitelist`, `/games`, `/stats`, `/settings`, `/login`, `/logout`, `/help`, `/quit`.
 - When the input line is empty, `p` pauses or resumes, `s` skips the current game, and `q` quits.
 - Quitting (`q`, `/quit` or Ctrl+C) always asks first. Then it tells Steam you stopped playing.

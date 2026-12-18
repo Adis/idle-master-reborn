@@ -37,7 +37,7 @@ export type Phase =
   | "stopped"
   | "error";
 
-export type Tone = "normal" | "good" | "warn" | "error" | "dim" | "accent";
+export type Tone = "normal" | "good" | "warn" | "error" | "dim";
 
 export interface LogLine {
   id: number;

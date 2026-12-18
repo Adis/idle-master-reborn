@@ -1,4 +1,4 @@
-import { Box, Text, useApp, useInput, useWindowSize } from "ink";
+import { Box, Static, Text, useApp, useInput } from "ink";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { formatDuration } from "../stats/stats.ts";
 import type { AppModel, AppState, LogLine, Tone } from "./app-model.ts";
@@ -10,7 +10,6 @@ const TONE_COLOR: Record<Tone, string | undefined> = {
   warn: "yellow",
   error: "red",
   dim: "gray",
-  accent: "cyan",
 };
 
 export interface AppProps {
@@ -37,9 +36,6 @@ export function App({ model, now = Date.now }: AppProps) {
   };
   const [quitting, setQuitting] = useState<"no" | "stopping" | "done">("no");
   const [busy, setBusy] = useState(false);
-  // How many lines the log is scrolled back from the newest; 0 follows new lines.
-  const [scroll, setScroll] = useState(0);
-  const { rows, columns } = useWindowSize();
 
   const quittingRef = useRef(false);
   const quit = async () => {
@@ -75,9 +71,6 @@ export function App({ model, now = Date.now }: AppProps) {
       setConfirmQuit(true);
       return;
     }
-    if (key.pageUp) return setScroll((n) => Math.min(n + logRows - 1, maxScroll));
-    if (key.pageDown) return setScroll((n) => Math.max(0, n - (logRows - 1)));
-    if (key.end && input === "") return setScroll(0);
     if (input === "") {
       if (char === "q") return setConfirmQuit(true);
       if (char === "p") return model.togglePause();
@@ -92,26 +85,10 @@ export function App({ model, now = Date.now }: AppProps) {
   });
 
   const matches = suggestions(input);
-  const helpLines = confirmQuit || quitting !== "no" ? 0 : Math.max(1, Math.min(matches.length, 8));
-  // Title, status box (4), input line, help or suggestions.
-  const logRows = Math.max(1, rows - 1 - 4 - 1 - helpLines);
-  const maxScroll = Math.max(0, state.log.length - logRows);
-  const offset = Math.min(scroll, maxScroll);
-  const shown = state.log.slice(
-    Math.max(0, state.log.length - logRows - offset),
-    state.log.length - offset,
-  );
 
   return (
-    <Box flexDirection="column" width={columns} height={rows}>
-      <Text color="gray" wrap="truncate-end">
-        Idle Master{offset > 0 ? `  ·  scrolled back ${offset} lines, End returns` : ""}
-      </Text>
-      <Box flexDirection="column" height={logRows} overflow="hidden">
-        {shown.map((line) => (
-          <LogRow key={line.id} line={line} />
-        ))}
-      </Box>
+    <Box flexDirection="column">
+      <Static items={state.log}>{(line: LogLine) => <LogRow key={line.id} line={line} />}</Static>
       <StatusBox state={state} now={now} />
       {quitting === "done" ? null : quitting === "stopping" ? (
         <Text color="gray">Stopping and telling Steam…</Text>
@@ -122,7 +99,7 @@ export function App({ model, now = Date.now }: AppProps) {
         </Text>
       ) : (
         <Box flexDirection="column">
-          <Text wrap="truncate-end">
+          <Text>
             <Text color="cyan">{"> "}</Text>
             {input}
             <Text inverse> </Text>
@@ -130,15 +107,13 @@ export function App({ model, now = Date.now }: AppProps) {
           </Text>
           {matches.length > 0 ? (
             matches.slice(0, 8).map((m) => (
-              <Text key={m} color="gray" wrap="truncate-end">
+              <Text key={m} color="gray">
                 {"  "}
                 {m}
               </Text>
             ))
           ) : (
-            <Text color="gray" wrap="truncate-end">
-              {"  "}p pause · s skip · q quit · / commands · PgUp/PgDn scroll
-            </Text>
+            <Text color="gray">{"  "}p pause · s skip · q quit · / commands</Text>
           )}
         </Box>
       )}
@@ -148,13 +123,7 @@ export function App({ model, now = Date.now }: AppProps) {
 
 function LogRow({ line }: { line: LogLine }) {
   const color = TONE_COLOR[line.tone];
-  return color ? (
-    <Text color={color} wrap="truncate-end">
-      {line.text}
-    </Text>
-  ) : (
-    <Text wrap="truncate-end">{line.text}</Text>
-  );
+  return color ? <Text color={color}>{line.text}</Text> : <Text>{line.text}</Text>;
 }
 
 /** The live box: what is idling, the countdown, and progress. */
