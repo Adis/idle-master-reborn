@@ -1,6 +1,6 @@
 # Idle Master Reborn
 
-Idle your Steam games from a Linux terminal so their trading cards drop, without the Steam desktop client.
+Idle your Steam games from the terminal on Linux or Windows so their trading cards drop, without the Steam desktop client.
 
 This is a Linux port of [Idle Master Extended](https://github.com/jonas-med-ett-s/idle_master_extended) by Jonas Nilson, which is itself a fork of [Idle Master](https://github.com/jshackles/idle_master) by jshackles. Both are Windows apps and no longer maintained.
 
@@ -23,17 +23,28 @@ idle-master whoami             # show the account and check the connection
 idle-master logout             # delete the saved session
 ```
 
-The session is saved in `~/.config/idle-master/session.json` (or under `$XDG_CONFIG_HOME`), readable only by your user. It holds a refresh token that Steam accepts for about 200 days, never your password. Steam lists the app under Authorized devices as "Idle Master on <hostname>", where you can revoke it.
+The session is saved in `session.json`, readable only by your user account:
+
+| System  | Settings and session                            | Statistics and logs                                 |
+| ------- | ----------------------------------------------- | --------------------------------------------------- |
+| Linux   | `~/.config/idle-master` (or `$XDG_CONFIG_HOME`) | `~/.local/state/idle-master` (or `$XDG_STATE_HOME`) |
+| Windows | `%APPDATA%\idle-master`                         | `%LOCALAPPDATA%\idle-master`                        |
+
+`idle-master --paths` prints the folders it uses. It holds a refresh token that Steam accepts for about 200 days, never your password. Steam lists the app under Authorized devices as "Idle Master on <hostname>", where you can revoke it.
 
 ## Roadmap
 
 1. Repo skeleton, tooling and CI (done)
-2. Steam sign-in and saved session (this milestone)
-3. Windows build
+2. Steam sign-in and saved session (done)
+3. Windows build (this milestone)
 4. Badge scanner
 5. Idle engine
 6. Terminal interface
 7. Packaging and release binaries
+
+## Windows
+
+Use `idle-master-windows-x64.exe` from a Windows Terminal or PowerShell window. Windows Terminal is recommended: the old `cmd.exe` console can draw the sign-in QR code badly. If the QR code doesn't scan, use `login --password` instead.
 
 ## Building from source
 
@@ -46,7 +57,7 @@ bun test                   # run the tests
 bun run build              # build a single binary at dist/idle-master
 ```
 
-`bun run build:linux-x64` and `bun run build:linux-arm64` build for a specific architecture. The binaries include the Bun runtime, so they need nothing else installed and are about 110 MB.
+`bun run build:linux-x64`, `bun run build:linux-arm64` and `bun run build:windows-x64` build for a specific system. Windows binaries cross-compile from Linux. The binaries include the Bun runtime, so they need nothing else installed and are about 110 MB.
 
 ## Use at your own risk
 

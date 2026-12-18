@@ -16,6 +16,12 @@ interface SessionFile extends SavedSession {
 
 export const SESSION_FILE = "session.json";
 
+/**
+ * Unix permission bits only exist on Unix. On Windows the file inherits the access
+ * rules of the user's profile folder (%APPDATA%), which other users cannot read.
+ */
+const UNIX_MODES = process.platform !== "win32";
+
 export class SessionFileError extends Error {
   override name = "SessionFileError";
 }
@@ -27,12 +33,12 @@ export function sessionPath(configDir: string): string {
 /** Writes the session so only the current user can read it (folder 0700, file 0600). */
 export async function saveSession(configDir: string, session: SavedSession): Promise<void> {
   await mkdir(configDir, { recursive: true, mode: 0o700 });
-  await chmod(configDir, 0o700);
+  if (UNIX_MODES) await chmod(configDir, 0o700);
   const file: SessionFile = { version: 1, ...session };
   const target = sessionPath(configDir);
   const temp = `${target}.${process.pid}.tmp`;
   await writeFile(temp, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 });
-  await chmod(temp, 0o600);
+  if (UNIX_MODES) await chmod(temp, 0o600);
   await rename(temp, target);
 }
 
@@ -48,8 +54,10 @@ export async function loadSession(configDir: string): Promise<SavedSession | nul
   }
 
   // Tighten permissions if someone loosened them.
-  const { mode } = await stat(target);
-  if ((mode & 0o077) !== 0) await chmod(target, 0o600);
+  if (UNIX_MODES) {
+    const { mode } = await stat(target);
+    if ((mode & 0o077) !== 0) await chmod(target, 0o600);
+  }
 
   let data: unknown;
   try {

@@ -33,20 +33,26 @@ describe("session store", () => {
     expect(await loadSession(await configDir())).toBeNull();
   });
 
-  test("only the owner can read the folder and file", async () => {
-    const dir = await configDir();
-    await saveSession(dir, session);
-    expect((await stat(dir)).mode & 0o777).toBe(0o700);
-    expect((await stat(sessionPath(dir))).mode & 0o777).toBe(0o600);
-  });
+  test.skipIf(process.platform === "win32")(
+    "only the owner can read the folder and file",
+    async () => {
+      const dir = await configDir();
+      await saveSession(dir, session);
+      expect((await stat(dir)).mode & 0o777).toBe(0o700);
+      expect((await stat(sessionPath(dir))).mode & 0o777).toBe(0o600);
+    },
+  );
 
-  test("tightens a file whose permissions were loosened", async () => {
-    const dir = await configDir();
-    await saveSession(dir, session);
-    await chmod(sessionPath(dir), 0o644);
-    await loadSession(dir);
-    expect((await stat(sessionPath(dir))).mode & 0o777).toBe(0o600);
-  });
+  test.skipIf(process.platform === "win32")(
+    "tightens a file whose permissions were loosened",
+    async () => {
+      const dir = await configDir();
+      await saveSession(dir, session);
+      await chmod(sessionPath(dir), 0o644);
+      await loadSession(dir);
+      expect((await stat(sessionPath(dir))).mode & 0o777).toBe(0o600);
+    },
+  );
 
   test("a damaged file is an error, not a silent sign-out", async () => {
     const dir = await configDir();

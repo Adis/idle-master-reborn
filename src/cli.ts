@@ -11,7 +11,7 @@ import { redact } from "./steam/session/token.ts";
 export const VERSION: string = pkg.version;
 
 const HELP = `idle-master ${VERSION}
-Idle Steam games for trading card drops, from a Linux terminal.
+Idle Steam games for trading card drops, from the terminal.
 
 Usage:
   idle-master <command> [options]

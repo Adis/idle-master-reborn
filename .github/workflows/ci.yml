@@ -22,13 +22,30 @@ jobs:
       - run: bun run lint
       - run: bun test
 
+  test-windows:
+    name: Test on Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun test
+
   build:
     name: Build ${{ matrix.target }}
     needs: check
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        target: [linux-x64, linux-arm64]
+        include:
+          - target: linux-x64
+            file: idle-master-linux-x64
+          - target: linux-arm64
+            file: idle-master-linux-arm64
+          - target: windows-x64
+            file: idle-master-windows-x64.exe
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -38,9 +55,28 @@ jobs:
       - run: bun run build:${{ matrix.target }}
       - name: Smoke test
         if: matrix.target == 'linux-x64'
-        run: ./dist/idle-master-linux-x64 --version
+        run: ./dist/${{ matrix.file }} --version
       - uses: actions/upload-artifact@v7
         with:
           name: idle-master-${{ matrix.target }}
-          path: dist/idle-master-${{ matrix.target }}
+          path: dist/${{ matrix.file }}
           if-no-files-found: error
+
+  smoke-windows:
+    name: Smoke test windows-x64
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: idle-master-windows-x64
+      - name: Run the binary
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          ./idle-master-windows-x64.exe --version
+          if ($LASTEXITCODE -ne 0) { throw "--version failed" }
+          ./idle-master-windows-x64.exe --paths
+          ./idle-master-windows-x64.exe whoami
+          if ($LASTEXITCODE -ne 1) { throw "whoami should exit 1 when signed out, got $LASTEXITCODE" }
+          exit 0
