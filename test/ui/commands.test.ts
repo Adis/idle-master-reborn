@@ -14,6 +14,7 @@ describe("completion", () => {
     expect(complete("/st")).toBe("/sta");
     expect(complete("/mode f")).toBe("/mode fast ");
     expect(complete("/bl")).toBe("/blacklist ");
+    expect(complete("/pri")).toBe("/private ");
     expect(complete("/xyz")).toBe("/xyz");
   });
 });
@@ -31,6 +32,22 @@ describe("running commands", () => {
     await runCommand(model, "/whitelist add 440");
     expect(model.getState().settings.whitelist).toEqual([440]);
     expect(await runCommand(model, "/quit")).toBe("quit");
+  });
+
+  test("/private turns skipping private games on and off", async () => {
+    const { AppModel } = await import("../../src/ui/app-model.ts");
+    const { runCommand } = await import("../../src/ui/commands.ts");
+    const { testDeps } = await import("../helpers/fakes.ts");
+    const model = await AppModel.create(await testDeps());
+    expect(model.getState().settings.skipPrivateGames).toBe(true);
+    await runCommand(model, "/private off");
+    expect(model.getState().settings.skipPrivateGames).toBe(false);
+    await runCommand(model, "/private");
+    expect(model.getState().log.at(-1)?.text).toMatch(
+      /Use \/private on or \/private off\. Now: off\.$/,
+    );
+    await runCommand(model, "/private on");
+    expect(model.getState().settings.skipPrivateGames).toBe(true);
   });
 });
 

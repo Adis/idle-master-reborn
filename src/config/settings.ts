@@ -19,6 +19,8 @@ export interface Settings {
   sort: SortOrder;
   /** The most games idled at once. */
   maxGames: number;
+  /** Leave out games marked private in the Steam library. */
+  skipPrivateGames: boolean;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -27,6 +29,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   whitelist: [],
   sort: "steam",
   maxGames: 30,
+  skipPrivateGames: true,
 };
 
 export const SETTINGS_FILE = "config.json";
@@ -92,6 +95,10 @@ export function parseSettings(data: unknown, source = "settings"): Settings {
       throw fail("maxGames", `a whole number from 1 to ${MAX_GAMES_LIMIT}`);
     }
     settings.maxGames = d.maxGames as number;
+  }
+  if (d.skipPrivateGames !== undefined) {
+    if (typeof d.skipPrivateGames !== "boolean") throw fail("skipPrivateGames", "true or false");
+    settings.skipPrivateGames = d.skipPrivateGames;
   }
   for (const key of ["blacklist", "whitelist"] as const) {
     if (d[key] === undefined) continue;

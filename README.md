@@ -46,7 +46,7 @@ Run `idle-master` with no command in a terminal. It takes over the whole termina
 
 - Events appear in the log at the top. PgUp and PgDn scroll it, End jumps back to the newest line.
 - The box at the bottom shows what is idling, a countdown to the next drop check, and the drops left.
-- Type `/` to see the commands, and press Tab to complete them: `/start`, `/pause`, `/resume`, `/skip`, `/mode <mode>`, `/sort <order>`, `/max <n>`, `/blacklist`, `/whitelist`, `/games`, `/stats`, `/settings`, `/login`, `/logout`, `/help`, `/quit`.
+- Type `/` to see the commands, and press Tab to complete them: `/start`, `/pause`, `/resume`, `/skip`, `/mode <mode>`, `/sort <order>`, `/max <n>`, `/blacklist`, `/whitelist`, `/private on|off`, `/games`, `/stats`, `/settings`, `/login`, `/logout`, `/help`, `/quit`.
 - When the input line is empty, `p` pauses or resumes, `s` skips the current game, and `q` quits.
 - Quitting (`q`, `/quit` or Ctrl+C) always asks first: press `y` or `q` to quit (so `qq` quits quickly), or `n` or Esc to stay. Then it tells Steam you stopped playing.
 - `/login` signs in with a QR code. To sign in with a password, use `idle-master login --password` outside the interface.
@@ -83,6 +83,8 @@ idle-master --paths            # where settings, statistics and the log are kept
 
 `idle` prints one line per event and stops cleanly on Ctrl+C, so it suits scripts and servers.
 
+Games you marked private in your Steam library are skipped, like blacklisted ones. The list is read from Steam on every scan, so a game you make private stops being idled at the next check. To idle them anyway, type `/private off` in the interface or set `"skipPrivateGames": false` in `config.json`. `games` lists what was skipped and why.
+
 ## Running on a server
 
 To idle on a headless Linux machine and keep going after reboots, run `idle-master idle` as a systemd user service. Sign in once with `idle-master login`, then follow the steps at the top of [packaging/idle-master.service](packaging/idle-master.service). Logs go to `journalctl --user -u idle-master` and to the log file.
@@ -95,7 +97,7 @@ To idle on a headless Linux machine and keep going after reboots, run `idle-mast
 | Windows | `%APPDATA%\idle-master`                         | `%LOCALAPPDATA%\idle-master`                        |
 
 - `session.json`: the saved sign-in, readable only by your user account. It holds a refresh token that Steam accepts for about 200 days, never your password.
-- `config.json`: settings. You can edit it: `mode`, `sort` (`steam`, `most-drops`, `least-hours`, `most-hours`), `maxGames` (1 to 32), `blacklist`, `whitelist`.
+- `config.json`: settings. You can edit it: `mode`, `sort` (`steam`, `most-drops`, `least-hours`, `most-hours`), `maxGames` (1 to 32), `blacklist`, `whitelist`, `skipPrivateGames` (`true` by default).
 - `stats.json`: statistics. `interface.json`: whether the interface was idling when it quit.
 - `idle-master.log`: what happened, with timestamps. It rotates at 1 MB and keeps one old file. Tokens and cookies are removed from it.
 

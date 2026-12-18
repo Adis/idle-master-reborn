@@ -8,7 +8,15 @@ import { loadSettings } from "../../src/config/settings.ts";
 import { saveSession } from "../../src/steam/session/store.ts";
 import { App } from "../../src/ui/App.tsx";
 import { AppModel } from "../../src/ui/app-model.ts";
-import { FakeClock, FakeSteamClient, fakeToken, STEAM_ID, testDeps } from "../helpers/fakes.ts";
+import {
+  FakeClock,
+  FakeSteamClient,
+  fakeToken,
+  isPrivateAppsUrl,
+  privateAppsResponse,
+  STEAM_ID,
+  testDeps,
+} from "../helpers/fakes.ts";
 
 const fixture = (name: string) =>
   readFileSync(join(import.meta.dir, "..", "fixtures", name), "utf8");
@@ -20,7 +28,10 @@ const gamecards = fixture("synthetic-gamecards.html");
 
 async function signedIn(overrides: Partial<Deps> = {}) {
   const deps = await testDeps({
-    fetch: async (url: string) => new Response(url.includes("/gamecards/") ? gamecards : badges),
+    fetch: async (url: string) =>
+      isPrivateAppsUrl(url)
+        ? privateAppsResponse()
+        : new Response(url.includes("/gamecards/") ? gamecards : badges),
     clock: new FakeClock(true),
     ...overrides,
   });

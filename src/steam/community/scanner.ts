@@ -12,6 +12,8 @@ export const DEFAULT_SKIPPED_APP_IDS: readonly number[] = [368020, 335590];
 export interface ScanOptions {
   /** App IDs to leave out, such as a blacklist. */
   skipAppIds?: Iterable<number>;
+  /** Called for each game left out because of skipAppIds. */
+  onSkip?: (game: BadgeGame) => void;
   /** Called before each page is loaded. */
   onPage?: (page: number, pageCount: number) => void;
   /** Called with each page's raw HTML, for saving test samples. */
@@ -46,6 +48,7 @@ export async function scanBadges(
     if (page === 1) pageCount = parsed.pageCount;
     for (const game of parsed.games) {
       if (!skip.has(game.appId)) games.set(game.appId, game);
+      else if (!DEFAULT_SKIPPED_APP_IDS.includes(game.appId)) options.onSkip?.(game);
     }
   }
   return [...games.values()];

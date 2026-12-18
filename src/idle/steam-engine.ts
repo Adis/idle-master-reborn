@@ -1,9 +1,10 @@
 import type { Deps } from "../commands/deps.ts";
 import type { OpenSession } from "../commands/steam-session.ts";
 import type { Settings } from "../config/settings.ts";
-import { checkGame, NotSignedInError, scanBadges } from "../steam/community/scanner.ts";
+import { checkGame, NotSignedInError } from "../steam/community/scanner.ts";
 import { SessionRejectedError } from "../steam/session/connection.ts";
 import type { EngineDeps, EngineEvent } from "./engine.ts";
+import { PrivateGames, type SkippedGame, scanWithSkips } from "./skips.ts";
 import { SteamIdleBackend } from "./steam-backend.ts";
 import { WebSessionKeeper } from "./web-session.ts";
 
@@ -17,6 +18,8 @@ export interface SteamEngineOptions {
   emit: (event: EngineEvent) => void;
   /** For connection news that isn't an engine event. */
   log: (message: string) => void;
+  /** Games each scan left out, and why. */
+  onSkipped?: (games: SkippedGame[]) => void;
 }
 
 /** Wires the engine to a live Steam session: games played, badge pages, reconnects. */
@@ -27,6 +30,7 @@ export function steamEngineDeps(
 ): EngineDeps {
   const { client, community, reconnect } = session;
   const web = new WebSessionKeeper(client, community, deps.clock);
+  const privateGames = new PrivateGames(community, options.log);
   const backend = new SteamIdleBackend(client, {
     clock: deps.clock,
     reconnect,
@@ -45,7 +49,11 @@ export function steamEngineDeps(
     random: deps.random,
     backend,
     scan: () =>
-      web.run(() => scanBadges(community, { skipAppIds: options.getSettings().blacklist })),
+      web.run(() =>
+        scanWithSkips(community, options.getSettings(), privateGames, {
+          ...(options.onSkipped ? { onSkipped: options.onSkipped } : {}),
+        }),
+      ),
     check: (appId) => web.run(() => checkGame(community, appId)),
     emit: options.emit,
     isFatal,

@@ -5,8 +5,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run } from "../src/cli.ts";
 import { gamesCommand } from "../src/commands/games.ts";
+import { DEFAULT_SETTINGS, saveSettings } from "../src/config/settings.ts";
 import { saveSession } from "../src/steam/session/store.ts";
-import { FakeSteamClient, fakeToken, STEAM_ID, testDeps } from "./helpers/fakes.ts";
+import {
+  FakeSteamClient,
+  fakeToken,
+  isPrivateAppsUrl,
+  privateAppsResponse,
+  STEAM_ID,
+  testDeps,
+} from "./helpers/fakes.ts";
 
 const last = readFileSync(join(import.meta.dir, "fixtures", "synthetic-badges-last.html"), "utf8");
 const page1 = readFileSync(join(import.meta.dir, "fixtures", "synthetic-badges-p1.html"), "utf8")
@@ -14,7 +22,11 @@ const page1 = readFileSync(join(import.meta.dir, "fixtures", "synthetic-badges-p
   .replace(/<a class="page(link|btn)"[^>]*>[^<]*<\/a>/g, "");
 
 async function signedIn(html = page1, overrides = {}) {
-  const deps = await testDeps({ fetch: async () => new Response(html), ...overrides });
+  const deps = await testDeps({
+    fetch: async (url: string) =>
+      isPrivateAppsUrl(url) ? privateAppsResponse() : new Response(html),
+    ...overrides,
+  });
   await saveSession(deps.paths.config, {
     accountName: "alice",
     steamId: STEAM_ID,
@@ -45,6 +57,26 @@ describe("games", () => {
     await gamesCommand(deps, { all: true });
     expect(deps.lines.some((l) => l.startsWith("Team Fortress 2"))).toBe(true);
     expect(deps.lines.at(-1)).toBe("2 games with 4 card drops left.");
+  });
+
+  test("lists blacklisted and private games it skipped", async () => {
+    const deps = await signedIn(page1, {
+      fetch: async (url: string) =>
+        isPrivateAppsUrl(url) ? privateAppsResponse([1145360]) : new Response(page1),
+    });
+    await saveSettings(deps.paths.config, { ...DEFAULT_SETTINGS, blacklist: [570] });
+    await gamesCommand(deps, { all: false });
+    expect(deps.lines).toEqual([
+      "Reading badge page…",
+      "",
+      "No card drops left. Nothing to idle.",
+      "",
+      "Skipped (2):",
+      "Game              App ID  Drops left  Why",
+      "───────────────  ───────  ──────────  ───────────",
+      "Dota 2               570           3  blacklisted",
+      "Hades & Friends  1145360           1  private",
+    ]);
   });
 
   test("says so when nothing is left to idle", async () => {

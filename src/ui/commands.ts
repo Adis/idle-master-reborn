@@ -1,3 +1,4 @@
+import { printSkipped } from "../commands/games.ts";
 import {
   IDLE_MODES,
   MAX_GAMES_LIMIT,
@@ -37,6 +38,12 @@ export const COMMANDS: readonly CommandSpec[] = [
     args: "add|remove|list",
     help: "App IDs for whitelist mode",
     values: ["add", "remove", "list"],
+  },
+  {
+    name: "private",
+    args: "<on|off>",
+    help: "Skip games marked private in Steam",
+    values: ["on", "off"],
   },
   { name: "games", help: "Games with drops left, from the last scan" },
   { name: "stats", help: "Time idled and cards dropped" },
@@ -153,6 +160,19 @@ async function dispatch(app: AppModel, input: string): Promise<unknown> {
       return editList(app, spec.name, args);
     case "games":
       return showGames(app);
+    case "private": {
+      const value = args[0];
+      if (value !== "on" && value !== "off") {
+        return app.log(
+          `Use /private on or /private off. Now: ${settings.skipPrivateGames ? "on" : "off"}.`,
+          "warn",
+        );
+      }
+      return app.updateSettings(
+        { skipPrivateGames: value === "on" },
+        value === "on" ? "Private games are skipped." : "Private games are idled too.",
+      );
+    }
     case "stats":
       return showStats(app);
     case "settings":
@@ -164,6 +184,7 @@ async function dispatch(app: AppModel, input: string): Promise<unknown> {
         `  maxGames   ${settings.maxGames}`,
         `  blacklist  ${settings.blacklist.join(", ") || "(empty)"}`,
         `  whitelist  ${settings.whitelist.join(", ") || "(empty)"}`,
+        `  skipPrivateGames  ${settings.skipPrivateGames}`,
         "",
       ]);
       return;
@@ -198,7 +219,7 @@ async function editList(app: AppModel, list: "blacklist" | "whitelist", args: st
 }
 
 function showGames(app: AppModel) {
-  const games = app.getState().lastScan;
+  const { lastScan: games, skipped } = app.getState();
   if (games === null) return app.log("No scan yet. Games show up once idling starts.", "dim");
   if (games.length === 0) return app.log("No games with drops left.", "dim");
   app.print([
@@ -219,6 +240,11 @@ function showGames(app: AppModel) {
     ).map((l) => `  ${l}`),
     "",
   ]);
+  if (skipped.length > 0) {
+    const lines: string[] = [];
+    printSkipped((line) => lines.push(`  ${line}`), skipped);
+    app.print([...lines.slice(1), ""]);
+  }
 }
 
 async function showStats(app: AppModel) {

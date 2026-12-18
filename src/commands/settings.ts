@@ -72,9 +72,10 @@ export async function configCommand(deps: Deps): Promise<number> {
   deps.out(`maxGames   ${s.maxGames}`);
   deps.out(`blacklist  ${show(s.blacklist)}`);
   deps.out(`whitelist  ${show(s.whitelist)}`);
+  deps.out(`skipPrivateGames  ${s.skipPrivateGames}`);
   deps.out("");
   deps.out(
-    "Edit the file to change mode, sort or maxGames. Use the blacklist and whitelist commands for the lists.",
+    "Edit the file to change mode, sort, maxGames or skipPrivateGames. Use the blacklist and whitelist commands for the lists.",
   );
   return 0;
 }

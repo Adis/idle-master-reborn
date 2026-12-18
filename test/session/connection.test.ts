@@ -17,7 +17,7 @@ test("returns the Steam ID, persona and cookies", async () => {
   expect(connected).toEqual({
     steamId: STEAM_ID,
     personaName: "Alice",
-    cookies: ["sessionid=sid", "steamLoginSecure=secret; Path=/"],
+    cookies: ["sessionid=sid", `steamLoginSecure=${STEAM_ID}%7C%7Cweb-token; Path=/`],
   });
   expect(client.logOnCalls).toEqual([options]);
 });
