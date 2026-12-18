@@ -181,4 +181,18 @@ describe("interface", () => {
     expect(frame).toContain("/settings");
     expect(frame).not.toContain("/pause");
   });
+
+  test("the log fills the screen and scrolls back with PgUp", async () => {
+    const model = await AppModel.create(await testDeps());
+    for (let i = 0; i < 100; i++) model.log(`line ${i}`);
+    const ui = render(<App model={model} />);
+    const frame = () => plain(ui.lastFrame() ?? "");
+    await until(() => frame().includes("line 99"));
+    expect(frame()).not.toContain("line 10 ");
+    ui.stdin.write("\u001b[5~");
+    await until(() => frame().includes("scrolled back"));
+    expect(frame()).not.toContain("line 99");
+    ui.stdin.write("\u001b[F");
+    await until(() => frame().includes("line 99"));
+  });
 });
