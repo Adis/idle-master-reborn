@@ -33,3 +33,12 @@ describe("running commands", () => {
     expect(await runCommand(model, "/quit")).toBe("quit");
   });
 });
+
+describe("banner", () => {
+  test("names the version and fits an 80-column terminal", async () => {
+    const { banner } = await import("../../src/ui/banner.ts");
+    const lines = banner("1.0.0");
+    expect(lines.some((l) => l.includes("1.0.0"))).toBe(true);
+    expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(80);
+  });
+});
