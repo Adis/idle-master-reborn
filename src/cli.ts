@@ -7,6 +7,7 @@ import { logoutCommand } from "./commands/logout.ts";
 import { whoamiCommand } from "./commands/whoami.ts";
 import { resolvePaths } from "./config/paths.ts";
 import { redact } from "./steam/session/token.ts";
+import { hideDependencyWarnings } from "./terminal/warnings.ts";
 
 export const VERSION: string = pkg.version;
 
@@ -96,6 +97,7 @@ function usageError(message: string): CliResult {
 }
 
 if (import.meta.main) {
+  hideDependencyWarnings();
   const result = await run(process.argv.slice(2));
   if (result.stdout) console.log(result.stdout);
   if (result.stderr) console.error(result.stderr);
