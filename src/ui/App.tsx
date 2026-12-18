@@ -10,6 +10,7 @@ const TONE_COLOR: Record<Tone, string | undefined> = {
   warn: "yellow",
   error: "red",
   dim: "gray",
+  accent: "cyan",
 };
 
 export interface AppProps {
