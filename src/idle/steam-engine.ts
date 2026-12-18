@@ -1,6 +1,7 @@
 import type { Deps } from "../commands/deps.ts";
 import type { OpenSession } from "../commands/steam-session.ts";
 import type { Settings } from "../config/settings.ts";
+import type { BadgeGame } from "../steam/community/badges.ts";
 import { checkGame, NotSignedInError } from "../steam/community/scanner.ts";
 import { SessionRejectedError } from "../steam/session/connection.ts";
 import type { EngineDeps, EngineEvent } from "./engine.ts";
@@ -20,6 +21,8 @@ export interface SteamEngineOptions {
   log: (message: string) => void;
   /** Games each scan left out, and why. */
   onSkipped?: (games: SkippedGame[]) => void;
+  /** Every game with cards each scan found, skipped ones included. */
+  onGames?: (games: BadgeGame[]) => void;
 }
 
 /** Wires the engine to a live Steam session: games played, badge pages, reconnects. */
@@ -52,6 +55,7 @@ export function steamEngineDeps(
       web.run(() =>
         scanWithSkips(community, options.getSettings(), privateGames, {
           ...(options.onSkipped ? { onSkipped: options.onSkipped } : {}),
+          ...(options.onGames ? { onGames: options.onGames } : {}),
         }),
       ),
     check: (appId) => web.run(() => checkGame(community, appId)),

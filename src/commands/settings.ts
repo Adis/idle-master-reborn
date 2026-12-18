@@ -1,10 +1,5 @@
-import {
-  loadSettings,
-  parseAppId,
-  type Settings,
-  saveSettings,
-  settingsPath,
-} from "../config/settings.ts";
+import { loadSettings, type Settings, saveSettings, settingsPath } from "../config/settings.ts";
+import { describeAppIds, loadKnownGames, resolveAppIds } from "../idle/known-games.ts";
 import type { Deps } from "./deps.ts";
 
 export type ListName = "blacklist" | "whitelist";
@@ -20,7 +15,7 @@ export class UsageError extends Error {
   override name = "UsageError";
 }
 
-/** `blacklist|whitelist add|remove|list [appid…]`. */
+/** `blacklist|whitelist add|remove|list [appid… | name]`. */
 export async function listCommand(
   deps: Deps,
   list: ListName,
@@ -28,33 +23,41 @@ export async function listCommand(
   args: string[],
 ): Promise<number> {
   const settings = await loadSettings(deps.paths.config);
+  const known = await loadKnownGames(deps.paths.state);
   if (action === "list") {
     if (args.length > 0) throw new UsageError(`'${list} list' takes no app IDs`);
     const ids = settings[list];
     deps.out(
       ids.length === 0
         ? `The ${list} is empty.`
-        : `${list} (${LIST_INFO[list]}): ${ids.join(", ")}`,
+        : `${list} (${LIST_INFO[list]}): ${describeAppIds(ids, known)}`,
     );
     return 0;
   }
 
-  if (args.length === 0) throw new UsageError(`'${list} ${action}' needs at least one app ID`);
-  const ids = args.map((arg) => {
-    const id = parseAppId(arg);
-    if (id === null) throw new UsageError(`'${arg}' is not an app ID`);
-    return id;
-  });
+  if (args.length === 0) {
+    throw new UsageError(`'${list} ${action}' needs app IDs or a game name`);
+  }
+  const onList = new Set(settings[list]);
+  const resolved = resolveAppIds(
+    args,
+    action === "remove" ? known.filter((g) => onList.has(g.appId)) : known,
+  );
+  if ("error" in resolved) {
+    deps.out(resolved.error);
+    return 1;
+  }
 
   const current = new Set(settings[list]);
-  for (const id of ids) {
+  for (const id of resolved.ids) {
     const had = current.has(id);
+    const what = describeAppIds([id], known);
     if (action === "add") {
       current.add(id);
-      deps.out(had ? `${id} is already on the ${list}.` : `Added ${id} to the ${list}.`);
+      deps.out(had ? `${what} is already on the ${list}.` : `Added ${what} to the ${list}.`);
     } else {
       current.delete(id);
-      deps.out(had ? `Removed ${id} from the ${list}.` : `${id} was not on the ${list}.`);
+      deps.out(had ? `Removed ${what} from the ${list}.` : `${what} was not on the ${list}.`);
     }
   }
   await saveSettings(deps.paths.config, { ...settings, [list]: [...current] } as Settings);
@@ -64,7 +67,8 @@ export async function listCommand(
 /** Shows the settings and where they are kept. */
 export async function configCommand(deps: Deps): Promise<number> {
   const s = await loadSettings(deps.paths.config);
-  const show = (ids: number[]) => (ids.length === 0 ? "(empty)" : ids.join(", "));
+  const known = await loadKnownGames(deps.paths.state);
+  const show = (ids: number[]) => (ids.length === 0 ? "(empty)" : describeAppIds(ids, known));
   deps.out(`Settings file: ${settingsPath(deps.paths.config)}`);
   deps.out("");
   deps.out(`mode       ${s.mode}`);

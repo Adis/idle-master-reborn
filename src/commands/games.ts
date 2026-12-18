@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { loadSettings } from "../config/settings.ts";
+import { rememberGames } from "../idle/known-games.ts";
 import { PrivateGames, type SkippedGame, scanWithSkips } from "../idle/skips.ts";
 import type { BadgeGame } from "../steam/community/badges.ts";
 import { SessionRejectedError } from "../steam/session/connection.ts";
@@ -29,11 +30,15 @@ export async function gamesCommand(deps: Deps, options: GamesOptions): Promise<n
   const settings = await loadSettings(deps.paths.config);
   let games: BadgeGame[];
   let skipped: SkippedGame[] = [];
+  let found: BadgeGame[] = [];
   try {
     games = await withSteamSession(deps, saved, ({ community }) =>
       scanWithSkips(community, settings, new PrivateGames(community, deps.out), {
         onSkipped: (list) => {
           skipped = list;
+        },
+        onGames: (all) => {
+          found = all;
         },
         onPage: (page, count) =>
           deps.out(count > 1 ? `Reading badge page ${page} of ${count}…` : "Reading badge page…"),
@@ -47,6 +52,8 @@ export async function gamesCommand(deps: Deps, options: GamesOptions): Promise<n
     }
     throw error;
   }
+  // Names for the blacklist and whitelist. Not worth failing the command for.
+  await rememberGames(deps.paths.state, found).catch(() => {});
 
   if (saveDir) {
     deps.out(`Saved the raw pages to ${saveDir}. They contain your profile name and avatar.`);

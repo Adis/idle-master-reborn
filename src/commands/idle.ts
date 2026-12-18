@@ -1,6 +1,7 @@
 import { type IdleMode, loadSettings } from "../config/settings.ts";
 import { describeEvent } from "../idle/describe.ts";
 import { runEngine } from "../idle/engine.ts";
+import { rememberGames } from "../idle/known-games.ts";
 import { steamEngineDeps } from "../idle/steam-engine.ts";
 import { describeTotals, StatsTracker } from "../stats/stats.ts";
 import { NotSignedInError } from "../steam/community/scanner.ts";
@@ -48,6 +49,7 @@ export async function idleCommand(deps: Deps, options: IdleOptions = {}): Promis
         steamEngineDeps(deps, session, {
           getSettings: () => settings,
           log,
+          onGames: (games) => void rememberGames(deps.paths.state, games).catch(() => {}),
           emit: (event) => {
             stats.onEvent(event);
             const line = describeEvent(event);
