@@ -53,9 +53,20 @@ jobs:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bun run build:${{ matrix.target }}
-      - name: Smoke test
+      # Run from an empty folder: a binary that still reads files from node_modules
+      # works inside the repo but crashes everywhere else.
+      - name: Smoke test outside the repo
         if: matrix.target == 'linux-x64'
-        run: ./dist/${{ matrix.file }} --version
+        run: |
+          cp dist/${{ matrix.file }} "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          ./${{ matrix.file }} --version
+          ./${{ matrix.file }} --paths
+          set +e
+          ./${{ matrix.file }} whoami
+          code=$?
+          set -e
+          if [ "$code" -ne 1 ]; then echo "whoami should exit 1 when signed out, got $code"; exit 1; fi
       - uses: actions/upload-artifact@v7
         with:
           name: idle-master-${{ matrix.target }}

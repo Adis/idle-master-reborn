@@ -9,9 +9,16 @@ import type { AuthSession, LoginPrompter, StartResponse } from "../../src/steam/
 export const STEAM_ID = "76561198000000001";
 
 /** A JWT-shaped token with the given expiry. The signature is fake. */
-export function fakeToken(exp: Date, sub = STEAM_ID): string {
+export function fakeToken(exp: Date, claims: object = {}): string {
   const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  return `${part({ alg: "EdDSA", typ: "JWT" })}.${part({ sub, exp: Math.floor(exp.getTime() / 1000) })}.c2ln`;
+  const payload = {
+    iss: "steam",
+    aud: ["client", "web"],
+    sub: STEAM_ID,
+    exp: Math.floor(exp.getTime() / 1000),
+    ...claims,
+  };
+  return `${part({ alg: "EdDSA", typ: "JWT" })}.${part(payload)}.c2ln`;
 }
 
 export class FakeAuthSession extends EventEmitter implements AuthSession {

@@ -4,9 +4,12 @@ import {
   connect,
   SessionRejectedError,
 } from "../../src/steam/session/connection.ts";
-import { FakeSteamClient, STEAM_ID } from "../helpers/fakes.ts";
+import { FakeSteamClient, fakeToken, STEAM_ID } from "../helpers/fakes.ts";
 
-const options = { refreshToken: "rt", machineName: "Idle Master on testbox" };
+const options = {
+  refreshToken: fakeToken(new Date("2027-07-01T00:00:00Z")),
+  machineName: "Idle Master on testbox",
+};
 
 test("returns the Steam ID, persona and cookies", async () => {
   const client = new FakeSteamClient();
@@ -42,4 +45,16 @@ test("gives up after the timeout", async () => {
   await expect(
     connect(new FakeSteamClient("silent"), { ...options, timeoutMs: 10 }),
   ).rejects.toBeInstanceOf(ConnectionError);
+});
+
+test.each([
+  ["a web-only token", fakeToken(new Date(), { aud: ["web"] })],
+  ["a token from another issuer", fakeToken(new Date(), { iss: "other" })],
+  ["something that is not a JWT", "garbage"],
+])("%s is rejected without contacting Steam", async (_, refreshToken) => {
+  const client = new FakeSteamClient();
+  await expect(connect(client, { ...options, refreshToken })).rejects.toBeInstanceOf(
+    SessionRejectedError,
+  );
+  expect(client.logOnCalls).toEqual([]);
 });

@@ -57,7 +57,7 @@ bun test                   # run the tests
 bun run build              # build a single binary at dist/idle-master
 ```
 
-`bun run build:linux-x64`, `bun run build:linux-arm64` and `bun run build:windows-x64` build for a specific system. Windows binaries cross-compile from Linux. The binaries include the Bun runtime, so they need nothing else installed and are about 110 MB.
+`bun run build:linux-x64`, `bun run build:linux-arm64` and `bun run build:windows-x64` build for a specific system. Windows binaries cross-compile from Linux. `scripts/build.ts` drives the build and inlines a few files that dependencies would otherwise read from `node_modules` at runtime. The binaries include the Bun runtime, so they need nothing else installed and are about 110 MB.
 
 ## Use at your own risk
 
