@@ -22,7 +22,7 @@ describe("cli", () => {
   });
 
   test("an unknown command fails with exit code 2", async () => {
-    expect((await run(["idle"])).exitCode).toBe(2);
+    expect((await run(["dance"])).exitCode).toBe(2);
   });
 
   test("--password only goes with login", async () => {

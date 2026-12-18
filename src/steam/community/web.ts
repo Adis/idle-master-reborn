@@ -21,13 +21,18 @@ export function pageSignedInAs(html: string): string | null {
 
 /** Talks to steamcommunity.com as the signed-in user. */
 export class CommunityClient {
-  readonly #cookie: string;
+  #cookie: string;
 
   constructor(
     readonly steamId: string,
     cookies: string[],
     private readonly fetcher: Fetch = fetch,
   ) {
+    this.#cookie = cookieHeader(cookies);
+  }
+
+  /** Replaces the cookies, after Steam renewed the web session. */
+  setCookies(cookies: string[]): void {
     this.#cookie = cookieHeader(cookies);
   }
 

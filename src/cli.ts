@@ -3,10 +3,19 @@ import { parseArgs } from "node:util";
 import pkg from "../package.json" with { type: "json" };
 import { type Deps, realDeps } from "./commands/deps.ts";
 import { gamesCommand } from "./commands/games.ts";
+import { idleCommand } from "./commands/idle.ts";
 import { loginCommand } from "./commands/login.ts";
 import { logoutCommand } from "./commands/logout.ts";
+import {
+  configCommand,
+  LIST_ACTIONS,
+  type ListAction,
+  listCommand,
+  UsageError,
+} from "./commands/settings.ts";
 import { whoamiCommand } from "./commands/whoami.ts";
 import { resolvePaths } from "./config/paths.ts";
+import { IDLE_MODES, type IdleMode } from "./config/settings.ts";
 import { redact } from "./steam/session/token.ts";
 import { hideDependencyWarnings } from "./terminal/warnings.ts";
 
@@ -27,6 +36,16 @@ Commands:
   games --all     Also list games with no drops left
   games --save-pages <folder>
                   Also save the raw badge pages, for test samples
+  idle            Idle games until every card has dropped (Ctrl+C stops)
+  idle --mode <mode>
+                  Use another mode for this run: ${IDLE_MODES.join(", ")}
+  blacklist add|remove <appid>…
+                  Games never to idle
+  blacklist list
+  whitelist add|remove <appid>…
+                  Games for whitelist mode
+  whitelist list
+  config          Show the settings and where they are kept
   logout          Delete the saved session
 
 Options:
@@ -34,6 +53,7 @@ Options:
   -h, --help      Print this help and exit
       --paths     Print where settings and logs are kept
 
+Settings live in config.json in the config folder (see --paths).
 The interactive interface arrives in a later milestone.`;
 
 export interface CliResult {
@@ -42,7 +62,16 @@ export interface CliResult {
   stderr?: string;
 }
 
-const COMMANDS = ["login", "whoami", "games", "logout"] as const;
+const COMMANDS = [
+  "login",
+  "whoami",
+  "games",
+  "idle",
+  "blacklist",
+  "whitelist",
+  "config",
+  "logout",
+] as const;
 type Command = (typeof COMMANDS)[number];
 
 export async function run(argv: string[], deps: () => Deps = realDeps): Promise<CliResult> {
@@ -53,6 +82,7 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
     password?: boolean;
     all?: boolean;
     "save-pages"?: string;
+    mode?: string;
   };
   let positionals: string[];
   try {
@@ -65,6 +95,7 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
         password: { type: "boolean" },
         all: { type: "boolean" },
         "save-pages": { type: "string" },
+        mode: { type: "string" },
       },
       strict: true,
       allowPositionals: true,
@@ -83,7 +114,22 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
   const [command, ...rest] = positionals;
   if (command === undefined) return { exitCode: 0, stdout: HELP };
   if (!isCommand(command)) return usageError(`Unknown command '${command}'`);
-  if (rest.length > 0) return usageError(`Unexpected argument '${rest[0]}'`);
+  const takesArgs = command === "blacklist" || command === "whitelist";
+  if (!takesArgs && rest.length > 0) return usageError(`Unexpected argument '${rest[0]}'`);
+  let listAction: ListAction | undefined;
+  if (takesArgs) {
+    const [action] = rest;
+    if (!isListAction(action)) {
+      return usageError(`Use '${command} add', '${command} remove' or '${command} list'`);
+    }
+    listAction = action;
+  }
+  if (values.mode !== undefined) {
+    if (command !== "idle") return usageError("--mode only goes with idle");
+    if (!isIdleMode(values.mode)) {
+      return usageError(`Unknown mode '${values.mode}'. Modes: ${IDLE_MODES.join(", ")}`);
+    }
+  }
   if (values.password && command !== "login") return usageError("--password only goes with login");
   if ((values.all || values["save-pages"] !== undefined) && command !== "games") {
     return usageError("--all and --save-pages only go with games");
@@ -103,10 +149,22 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
             ...(values["save-pages"] !== undefined ? { savePages: values["save-pages"] } : {}),
           }),
         };
+      case "idle":
+        return {
+          exitCode: await idleCommand(d, values.mode ? { mode: values.mode as IdleMode } : {}),
+        };
+      case "blacklist":
+      case "whitelist":
+        return {
+          exitCode: await listCommand(d, command, listAction as ListAction, rest.slice(1)),
+        };
+      case "config":
+        return { exitCode: await configCommand(d) };
       case "logout":
         return { exitCode: await logoutCommand(d) };
     }
   } catch (error) {
+    if (error instanceof UsageError) return usageError(error.message);
     const message = error instanceof Error ? error.message : String(error);
     return { exitCode: 1, stderr: redact(message) };
   }
@@ -114,6 +172,14 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
 
 function isCommand(value: string): value is Command {
   return (COMMANDS as readonly string[]).includes(value);
+}
+
+function isListAction(value: string | undefined): value is ListAction {
+  return (LIST_ACTIONS as readonly (string | undefined)[]).includes(value);
+}
+
+function isIdleMode(value: string): value is IdleMode {
+  return (IDLE_MODES as readonly string[]).includes(value);
 }
 
 function usageError(message: string): CliResult {

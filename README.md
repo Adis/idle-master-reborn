@@ -4,9 +4,9 @@ Idle your Steam games from the terminal on Linux or Windows so their trading car
 
 This is a Linux port of [Idle Master Extended](https://github.com/jonas-med-ett-s/idle_master_extended) by Jonas Nilson, which is itself a fork of [Idle Master](https://github.com/jshackles/idle_master) by jshackles. Both are Windows apps and no longer maintained.
 
-> **Status:** early development. You can sign in and list the games with card drops left, but it cannot idle yet. See the roadmap below.
+> **Status:** early development. You can sign in, list the games with card drops left and idle them from a plain command line. The terminal interface comes next. See the roadmap below.
 
-## How it will work
+## How it works
 
 - You sign in once by scanning a QR code with the Steam mobile app. The app keeps a refresh token, never your password.
 - It reads your badge pages to find games with card drops left.
@@ -42,13 +42,35 @@ idle-master games --save-pages ./pages  # also save the raw badge pages
 
 `--save-pages` is for reporting parsing problems. The saved pages contain your profile name and avatar, so check them before sharing.
 
+## Idling
+
+```sh
+idle-master idle                  # idle until every card has dropped; Ctrl+C stops
+idle-master idle --mode fast      # use another mode for this run
+idle-master blacklist add 570     # never idle this app ID (also: remove, list)
+idle-master whitelist add 440     # app IDs for whitelist mode (also: remove, list)
+idle-master config                # show the settings and where they are kept
+```
+
+| Mode            | What it does                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------- |
+| `default`       | Games under 2 hours run together (up to 30) until they pass 2 hours. Then games idle one at a time. |
+| `solo`          | Always one game at a time.                                                                          |
+| `one-then-many` | Games already past 2 hours go first, one at a time. Then the rest run together.                     |
+| `fast`          | All games run together for 5 minutes, then each runs alone for 5 seconds, and the cycle repeats.    |
+| `whitelist`     | Idles only the app IDs on the whitelist, with no drop checks, until you stop it.                    |
+
+A solo game is rechecked every 15 minutes (5 when one drop is left), games running together every 6 minutes. If you start a game on another device, idling pauses and resumes by itself when you stop.
+
+Settings live in `config.json` in the config folder. Edit it to change `mode`, `sort` (`steam`, `most-drops`, `least-hours`, `most-hours`) or `maxGames` (1 to 32).
+
 ## Roadmap
 
 1. Repo skeleton, tooling and CI (done)
 2. Steam sign-in and saved session (done)
 3. Windows build (done)
-4. Badge scanner (this milestone)
-5. Idle engine
+4. Badge scanner (done)
+5. Idle engine (this milestone)
 6. Terminal interface
 7. Packaging and release binaries
 
