@@ -14,6 +14,7 @@ describe("completion", () => {
     expect(complete("/st")).toBe("/sta");
     expect(complete("/mode f")).toBe("/mode fast ");
     expect(complete("/bl")).toBe("/blacklist ");
+    expect(complete("/pri")).toBe("/private ");
     expect(complete("/xyz")).toBe("/xyz");
   });
 });

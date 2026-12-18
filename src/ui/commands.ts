@@ -41,7 +41,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     name: "private",
-    args: "on|off",
+    args: "<on|off>",
     help: "Skip games marked private in Steam",
     values: ["on", "off"],
   },
