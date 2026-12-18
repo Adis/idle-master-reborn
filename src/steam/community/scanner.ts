@@ -1,0 +1,84 @@
+import {
+  type BadgeGame,
+  type GameCardStatus,
+  parseBadgePage,
+  parseGameCardPage,
+} from "./badges.ts";
+import { type CommunityClient, pageSignedInAs } from "./web.ts";
+
+/** Event badges that show up like games but never drop cards (kept from Idle Master). */
+export const DEFAULT_SKIPPED_APP_IDS: readonly number[] = [368020, 335590];
+
+export interface ScanOptions {
+  /** App IDs to leave out, such as a blacklist. */
+  skipAppIds?: Iterable<number>;
+  /** Called before each page is loaded. */
+  onPage?: (page: number, pageCount: number) => void;
+  /** Called with each page's raw HTML, for saving test samples. */
+  onHtml?: (name: string, html: string) => Promise<void>;
+  /** Attempts per page. */
+  attempts?: number;
+  /** Wait between failed attempts. */
+  retryDelayMs?: number;
+}
+
+export class NotSignedInError extends Error {
+  override name = "NotSignedInError";
+  constructor() {
+    super("Steam showed the badge page signed out. Run `idle-master whoami` to check the session.");
+  }
+}
+
+/** Reads every badge page and returns the games in Steam's order, without skipped ones. */
+export async function scanBadges(
+  client: CommunityClient,
+  options: ScanOptions = {},
+): Promise<BadgeGame[]> {
+  const skip = new Set([...DEFAULT_SKIPPED_APP_IDS, ...(options.skipAppIds ?? [])]);
+  const games = new Map<number, BadgeGame>();
+
+  let pageCount = 1;
+  for (let page = 1; page <= pageCount; page++) {
+    options.onPage?.(page, pageCount);
+    const html = await load(client, `/badges/?p=${page}`, options);
+    await options.onHtml?.(`badges-p${page}.html`, html);
+    const parsed = parseBadgePage(html);
+    if (page === 1) pageCount = parsed.pageCount;
+    for (const game of parsed.games) {
+      if (!skip.has(game.appId)) games.set(game.appId, game);
+    }
+  }
+  return [...games.values()];
+}
+
+/** Rechecks one game, for use while idling. */
+export async function checkGame(
+  client: CommunityClient,
+  appId: number,
+  options: Pick<ScanOptions, "attempts" | "retryDelayMs" | "onHtml"> = {},
+): Promise<GameCardStatus> {
+  const html = await load(client, `/gamecards/${appId}/`, options);
+  await options.onHtml?.(`gamecards-${appId}.html`, html);
+  return parseGameCardPage(html);
+}
+
+async function load(
+  client: CommunityClient,
+  path: string,
+  { attempts = 3, retryDelayMs = 2000 }: Pick<ScanOptions, "attempts" | "retryDelayMs">,
+): Promise<string> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const html = await client.getProfilePage(path);
+      // A signed-out page would parse, but without any drop counts.
+      if (pageSignedInAs(html) !== client.steamId) throw new NotSignedInError();
+      return html;
+    } catch (error) {
+      if (error instanceof NotSignedInError) throw error;
+      lastError = error;
+      if (attempt < attempts) await Bun.sleep(retryDelayMs);
+    }
+  }
+  throw lastError;
+}

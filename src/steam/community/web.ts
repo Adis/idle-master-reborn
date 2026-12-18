@@ -35,9 +35,14 @@ export class CommunityClient {
     return `${COMMUNITY_URL}/profiles/${this.steamId}`;
   }
 
-  /** Loads a page under the profile, such as `/badges/?p=2`. */
+  /**
+   * Loads a page under the profile, such as `/badges/?p=2`. Always asks for English so
+   * the text and number formats the parsers expect don't depend on the account's language.
+   */
   async getProfilePage(path: string): Promise<string> {
-    const response = await this.fetcher(`${this.profileUrl}${path}`, {
+    const url = new URL(`${this.profileUrl}${path}`);
+    url.searchParams.set("l", "english");
+    const response = await this.fetcher(url.toString(), {
       headers: { Cookie: this.#cookie },
       redirect: "follow",
     });

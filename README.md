@@ -4,7 +4,7 @@ Idle your Steam games from the terminal on Linux or Windows so their trading car
 
 This is a Linux port of [Idle Master Extended](https://github.com/jonas-med-ett-s/idle_master_extended) by Jonas Nilson, which is itself a fork of [Idle Master](https://github.com/jshackles/idle_master) by jshackles. Both are Windows apps and no longer maintained.
 
-> **Status:** early development. You can sign in and check your session, but it cannot idle yet. See the roadmap below.
+> **Status:** early development. You can sign in and list the games with card drops left, but it cannot idle yet. See the roadmap below.
 
 ## How it will work
 
@@ -32,12 +32,22 @@ The session is saved in `session.json`, readable only by your user account:
 
 `idle-master --paths` prints the folders it uses. It holds a refresh token that Steam accepts for about 200 days, never your password. Steam lists the app under Authorized devices as "Idle Master on <hostname>", where you can revoke it.
 
+## Games with card drops
+
+```sh
+idle-master games                       # games with drops left, their hours and drop counts
+idle-master games --all                 # also games with no drops left
+idle-master games --save-pages ./pages  # also save the raw badge pages
+```
+
+`--save-pages` is for reporting parsing problems. The saved pages contain your profile name and avatar, so check them before sharing.
+
 ## Roadmap
 
 1. Repo skeleton, tooling and CI (done)
 2. Steam sign-in and saved session (done)
-3. Windows build (this milestone)
-4. Badge scanner
+3. Windows build (done)
+4. Badge scanner (this milestone)
 5. Idle engine
 6. Terminal interface
 7. Packaging and release binaries
