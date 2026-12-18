@@ -4,7 +4,7 @@ Idle your Steam games from a Linux terminal so their trading cards drop, without
 
 This is a Linux port of [Idle Master Extended](https://github.com/jonas-med-ett-s/idle_master_extended) by Jonas Nilson, which is itself a fork of [Idle Master](https://github.com/jshackles/idle_master) by jshackles. Both are Windows apps and no longer maintained.
 
-> **Status:** early development. The app builds and runs, but it cannot sign in or idle yet. See the roadmap below.
+> **Status:** early development. You can sign in and check your session, but it cannot idle yet. See the roadmap below.
 
 ## How it will work
 
@@ -14,14 +14,26 @@ This is a Linux port of [Idle Master Extended](https://github.com/jonas-med-ett-
 - It keeps the original's idling modes: one game at a time, many at once for games under 2 hours, and fast mode.
 - If you start playing a game on another device, it pauses and resumes when you stop.
 
+## Signing in
+
+```sh
+idle-master login              # scan the QR code with the Steam mobile app
+idle-master login --password   # or use account name, password and Steam Guard
+idle-master whoami             # show the account and check the connection
+idle-master logout             # delete the saved session
+```
+
+The session is saved in `~/.config/idle-master/session.json` (or under `$XDG_CONFIG_HOME`), readable only by your user. It holds a refresh token that Steam accepts for about 200 days, never your password. Steam lists the app under Authorized devices as "Idle Master on <hostname>", where you can revoke it.
+
 ## Roadmap
 
-1. Repo skeleton, tooling and CI (this milestone)
-2. Steam sign-in and saved session
-3. Badge scanner
-4. Idle engine
-5. Terminal interface
-6. Packaging and release binaries
+1. Repo skeleton, tooling and CI (done)
+2. Steam sign-in and saved session (this milestone)
+3. Windows build
+4. Badge scanner
+5. Idle engine
+6. Terminal interface
+7. Packaging and release binaries
 
 ## Building from source
 

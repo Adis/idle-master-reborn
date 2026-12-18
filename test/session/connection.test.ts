@@ -1,0 +1,45 @@
+import { expect, test } from "bun:test";
+import {
+  ConnectionError,
+  connect,
+  SessionRejectedError,
+} from "../../src/steam/session/connection.ts";
+import { FakeSteamClient, STEAM_ID } from "../helpers/fakes.ts";
+
+const options = { refreshToken: "rt", machineName: "Idle Master on testbox" };
+
+test("returns the Steam ID, persona and cookies", async () => {
+  const client = new FakeSteamClient();
+  const connected = await connect(client, options);
+  expect(connected).toEqual({
+    steamId: STEAM_ID,
+    personaName: "Alice",
+    cookies: ["sessionid=sid", "steamLoginSecure=secret; Path=/"],
+  });
+  expect(client.logOnCalls).toEqual([options]);
+});
+
+test("hands a renewed refresh token to the caller", async () => {
+  const renewed: string[] = [];
+  await connect(new FakeSteamClient("ok", "new-token"), {
+    ...options,
+    onRefreshToken: (t) => renewed.push(t),
+  });
+  expect(renewed).toEqual(["new-token"]);
+});
+
+test.each([5, 15, 26, 27, 121])("EResult %d means the session was rejected", async (eresult) => {
+  await expect(connect(new FakeSteamClient(eresult), options)).rejects.toBeInstanceOf(
+    SessionRejectedError,
+  );
+});
+
+test("other errors are connection errors", async () => {
+  await expect(connect(new FakeSteamClient(2), options)).rejects.toBeInstanceOf(ConnectionError);
+});
+
+test("gives up after the timeout", async () => {
+  await expect(
+    connect(new FakeSteamClient("silent"), { ...options, timeoutMs: 10 }),
+  ).rejects.toBeInstanceOf(ConnectionError);
+});
