@@ -170,6 +170,20 @@ describe("interface", () => {
     expect(client.played.at(-1)).toEqual([]);
   });
 
+  test("pressing q twice quits", async () => {
+    const client = new FakeSteamClient();
+    const deps = await signedIn({ createSteamClient: () => client });
+    const model = await AppModel.create(deps);
+    const ui = render(<App model={model} />);
+    void model.start();
+    const frame = () => plain(ui.lastFrame() ?? "");
+    await until(() => frame().includes("Idling Dota 2"));
+    ui.stdin.write("q");
+    await until(() => frame().includes("Quit?"));
+    ui.stdin.write("q");
+    await until(() => client.loggedOff);
+  });
+
   test("typing / lists matching commands", async () => {
     const model = await AppModel.create(await testDeps());
     const ui = render(<App model={model} />);
