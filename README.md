@@ -44,7 +44,7 @@ idle-master games --save-pages ./pages  # also save the raw badge pages
 
 ## The interface
 
-Run `idle-master` with no command in a terminal. It signs in with the saved session and starts idling right away.
+Run `idle-master` with no command in a terminal. The first time, type `/start` to begin idling. After that it opens the way you left it: if it was idling when you quit, it starts idling again; if not, it waits for `/start`.
 
 - Events scroll by as they happen. The box at the bottom shows what is idling, a countdown to the next drop check, and the drops left.
 - Type `/` to see the commands, and press Tab to complete them: `/pause`, `/resume`, `/skip`, `/mode <mode>`, `/sort <order>`, `/max <n>`, `/blacklist`, `/whitelist`, `/games`, `/stats`, `/settings`, `/login`, `/logout`, `/help`, `/quit`.

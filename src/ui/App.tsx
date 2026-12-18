@@ -160,8 +160,11 @@ export function StatusBox({ state, now }: { state: AppState; now: () => number }
 function headlineFor(state: AppState, now: number): { headline: string; color: string } {
   switch (state.phase) {
     case "starting":
+      return { headline: "Starting…", color: "gray" };
     case "connecting":
       return { headline: "Connecting to Steam…", color: "gray" };
+    case "ready":
+      return { headline: "Ready. Type /start to begin idling.", color: "cyan" };
     case "signed-out":
       return { headline: "Not signed in. Type /login.", color: "yellow" };
     case "signing-in":

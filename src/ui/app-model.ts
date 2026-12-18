@@ -1,3 +1,5 @@
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import qrcode from "qrcode-terminal";
 import type { Deps } from "../commands/deps.ts";
 import { clockTime } from "../commands/idle.ts";
@@ -22,6 +24,8 @@ import { deviceName, redact } from "../steam/session/token.ts";
 
 export type Phase =
   | "starting"
+  /** Signed in (or a saved session exists) but not idling; waits for /start. */
+  | "ready"
   | "signed-out"
   | "signing-in"
   | "connecting"
@@ -130,6 +134,28 @@ export class AppModel {
     this.#set({
       log: [...this.#state.log, ...lines.map((text) => ({ id: this.#nextId++, text, tone }))],
     });
+  }
+
+  /**
+   * Opens the way the last session ended: idling if it was idling at quit, otherwise
+   * waiting for /start. The very first open waits for /start.
+   */
+  async open(): Promise<void> {
+    const { idling } = await loadUiState(this.deps.paths.state);
+    if (idling) return this.start();
+    let saved: Awaited<ReturnType<typeof loadSession>> = null;
+    try {
+      saved = await loadSession(this.deps.paths.config);
+    } catch (error) {
+      return this.#fail(error);
+    }
+    if (!saved) {
+      this.#set({ phase: "signed-out" });
+      this.log("Not signed in. Type /login to sign in with the Steam mobile app.", "warn");
+      return;
+    }
+    this.#set({ phase: "ready", account: saved.accountName });
+    this.log("Type /start to begin idling.");
   }
 
   /** Connects if needed and starts idling. */
@@ -279,8 +305,8 @@ export class AppModel {
     } finally {
       this.#login = null;
     }
-    this.#set({ phase: "starting" });
-    await this.start();
+    this.#set({ phase: "ready", account: this.#state.account });
+    this.log("Type /start to begin idling.");
   }
 
   async logout(): Promise<void> {
@@ -293,6 +319,9 @@ export class AppModel {
   /** Stops idling, tells Steam, saves statistics. True if it was connected to Steam. */
   async quit(): Promise<boolean> {
     this.#login?.abort();
+    // Paused counts as not idling: the next open waits for /start.
+    const idling = this.running && !this.#control.paused;
+    await saveUiState(this.deps.paths.state, { idling }).catch(() => {});
     const wasConnected = this.#handle !== null;
     await this.#signOff();
     await this.#stats?.flush();
@@ -370,6 +399,31 @@ export class AppModel {
     this.#state = { ...this.#state, ...change };
     for (const listener of this.#listeners) listener();
   }
+}
+
+export const UI_STATE_FILE = "interface.json";
+
+/** What the interface remembers between runs. */
+export interface UiState {
+  /** Whether it was idling when it quit, so the next open idles again. */
+  idling: boolean;
+}
+
+export async function loadUiState(stateDir: string): Promise<UiState> {
+  try {
+    const data = JSON.parse(await readFile(join(stateDir, UI_STATE_FILE), "utf8"));
+    return { idling: data?.idling === true };
+  } catch {
+    return { idling: false };
+  }
+}
+
+export async function saveUiState(stateDir: string, state: UiState): Promise<void> {
+  await mkdir(stateDir, { recursive: true, mode: 0o700 });
+  const target = join(stateDir, UI_STATE_FILE);
+  const temp = `${target}.${process.pid}.tmp`;
+  await writeFile(temp, `${JSON.stringify(state, null, 2)}\n`);
+  await rename(temp, target);
 }
 
 function toneOf(event: EngineEvent): Tone {

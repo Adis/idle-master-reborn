@@ -8,7 +8,7 @@ export async function runInterface(deps: Deps): Promise<number> {
   const model = await AppModel.create(deps);
   const instance = render(<App model={model} />, { exitOnCtrlC: false });
   model.log("Idle Master. Type /help for commands.", "dim");
-  void model.start();
+  void model.open();
   await instance.waitUntilExit();
   return 0;
 }

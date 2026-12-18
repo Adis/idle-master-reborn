@@ -95,6 +95,45 @@ describe("app model", () => {
   });
 });
 
+describe("opening the interface", () => {
+  test("the first open waits for /start", async () => {
+    const deps = await signedIn();
+    const model = await AppModel.create(deps);
+    await model.open();
+    expect(model.getState().phase).toBe("ready");
+    expect(model.getState().account).toBe("alice");
+  });
+
+  test("quitting while idling makes the next open idle again", async () => {
+    const client = new FakeSteamClient();
+    const deps = await signedIn({ createSteamClient: () => client });
+    const first = await AppModel.create(deps);
+    await first.start();
+    await until(() => first.getState().phase === "idling");
+    await first.quit();
+
+    const second = await AppModel.create(deps);
+    await second.open();
+    await until(() => second.getState().phase === "idling");
+    await second.quit();
+  });
+
+  test("quitting while paused or stopped makes the next open wait", async () => {
+    const deps = await signedIn();
+    const first = await AppModel.create(deps);
+    await first.start();
+    await until(() => first.getState().phase === "idling");
+    first.pause();
+    await until(() => first.getState().phase === "paused");
+    await first.quit();
+
+    const second = await AppModel.create(deps);
+    await second.open();
+    expect(second.getState().phase).toBe("ready");
+    await second.quit();
+  });
+});
+
 describe("interface", () => {
   test("shows the status box and handles commands, keys and the quit question", async () => {
     const client = new FakeSteamClient();
