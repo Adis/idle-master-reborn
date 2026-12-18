@@ -48,7 +48,7 @@ Run `idle-master` with no command in a terminal. It takes over the whole termina
 - The box at the bottom shows what is idling, a countdown to the next drop check, and the drops left.
 - Type `/` to see the commands, and press Tab to complete them: `/start`, `/pause`, `/resume`, `/skip`, `/mode <mode>`, `/sort <order>`, `/max <n>`, `/blacklist`, `/whitelist`, `/private on|off`, `/games`, `/stats`, `/settings`, `/login`, `/logout`, `/help`, `/quit`.
 - When the input line is empty, `p` pauses or resumes, `s` skips the current game, and `q` quits.
-- Quitting (`q`, `/quit` or Ctrl+C) always asks first. Then it tells Steam you stopped playing.
+- Quitting (`q`, `/quit` or Ctrl+C) always asks first: press `y` or `q` to quit (so `qq` quits quickly), or `n` or Esc to stay. Then it tells Steam you stopped playing.
 - `/login` signs in with a QR code. To sign in with a password, use `idle-master login --password` outside the interface.
 
 Changes you make to the mode, sort order and limits are saved and take effect at once.
