@@ -1,5 +1,6 @@
 import { hostname } from "node:os";
 import { type AppPaths, resolvePaths } from "../config/paths.ts";
+import { type Clock, systemClock } from "../idle/clock.ts";
 import type { Fetch } from "../steam/community/web.ts";
 import { createSteamClient, type SteamClientFactory } from "../steam/session/connection.ts";
 import {
@@ -19,6 +20,13 @@ export interface Deps {
   createAuthSession: AuthSessionFactory;
   createSteamClient: SteamClientFactory;
   fetch: Fetch;
+  clock: Clock;
+  random: () => number;
+  /**
+   * Runs `handler` on the first Ctrl+C; a second one quits at once. Returns a function
+   * that removes the handler.
+   */
+  onInterrupt: (handler: () => void) => () => void;
 }
 
 export function realDeps(): Deps {
@@ -31,5 +39,17 @@ export function realDeps(): Deps {
     createAuthSession,
     createSteamClient,
     fetch,
+    clock: systemClock,
+    random: Math.random,
+    onInterrupt: (handler) => {
+      let pressed = false;
+      const onSigint = () => {
+        if (pressed) process.exit(130);
+        pressed = true;
+        handler();
+      };
+      process.on("SIGINT", onSigint);
+      return () => process.off("SIGINT", onSigint);
+    },
   };
 }

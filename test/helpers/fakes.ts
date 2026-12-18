@@ -3,6 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Deps } from "../../src/commands/deps.ts";
+import { abortError, systemClock } from "../../src/idle/clock.ts";
 import type { SteamClient } from "../../src/steam/session/connection.ts";
 import type { AuthSession, LoginPrompter, StartResponse } from "../../src/steam/session/login.ts";
 
@@ -102,6 +103,11 @@ export class FakeSteamClient extends EventEmitter implements SteamClient {
   steamID: { getSteamID64(): string } | null = null;
   logOnCalls: { refreshToken: string; machineName?: string }[] = [];
   loggedOff = false;
+  /** Every list sent with gamesPlayed, in order. */
+  played: number[][] = [];
+  webLogOnCalls = 0;
+  /** Cookies sent after webLogOn, or null to never answer. */
+  webLogOnCookies: string[] | null = ["sessionid=sid2", "steamLoginSecure=renewed; Path=/"];
 
   /** What happens on logOn: "ok", an EResult error code, or "silent". */
   constructor(
@@ -133,6 +139,16 @@ export class FakeSteamClient extends EventEmitter implements SteamClient {
   logOff(): void {
     this.loggedOff = true;
   }
+
+  gamesPlayed(appIds: number[]): void {
+    this.played.push([...appIds]);
+  }
+
+  webLogOn(): void {
+    this.webLogOnCalls++;
+    const cookies = this.webLogOnCookies;
+    if (cookies) queueMicrotask(() => this.emit("webSession", "sid2", cookies));
+  }
 }
 
 export function signedInBadgePage(steamId = STEAM_ID): string {
@@ -151,7 +167,31 @@ export async function testDeps(overrides: Partial<Deps> = {}): Promise<Deps & { 
     createAuthSession: () => new FakeAuthSession({ actionRequired: false }),
     createSteamClient: () => new FakeSteamClient(),
     fetch: async () => new Response(signedInBadgePage()),
+    clock: systemClock,
+    random: () => 0.5,
+    onInterrupt: () => () => {},
     ...overrides,
     lines,
   };
+}
+
+/** A clock whose sleeps finish at once and move virtual time forward. */
+export class FakeClock {
+  time = 0;
+  sleeps: number[] = [];
+  /** Called after each sleep, to script what happens meanwhile. */
+  onSleep?: (clock: FakeClock) => void;
+
+  now(): number {
+    return this.time;
+  }
+
+  async sleep(ms: number, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) throw abortError();
+    await Promise.resolve();
+    this.time += ms;
+    this.sleeps.push(ms);
+    this.onSleep?.(this);
+    if (signal?.aborted) throw abortError();
+  }
 }

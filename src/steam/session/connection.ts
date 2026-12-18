@@ -11,7 +11,14 @@ export const CONNECT_TIMEOUT_MS = 30_000;
 export interface SteamClient extends Pick<EventEmitter, "on" | "once" | "off"> {
   logOn(details: { refreshToken: string; machineName?: string }): void;
   logOff(): void;
+  /** Replaces the games Steam shows as being played. */
+  gamesPlayed(appIds: number[]): void;
+  /** Asks for new website cookies; they arrive in a `webSession` event. */
+  webLogOn(): void;
 }
+
+/** EResult for "the account signed in somewhere else", which ends our connection. */
+export const LOGGED_IN_ELSEWHERE = 6;
 
 export type SteamClientFactory = () => SteamClient;
 
