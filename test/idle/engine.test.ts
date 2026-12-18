@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_SETTINGS, type Settings } from "../../src/config/settings.ts";
+import { EngineControl } from "../../src/idle/control.ts";
 import { type EngineEvent, runEngine, sortGames, TIMINGS } from "../../src/idle/engine.ts";
 import { game, SimSteam } from "./sim.ts";
 
@@ -9,6 +10,7 @@ function start(
   sim: SimSteam,
   settings: Partial<Settings> = {},
   controller = new AbortController(),
+  control?: EngineControl,
 ) {
   const events: EngineEvent[] = [];
   const result = runEngine(
@@ -23,11 +25,13 @@ function start(
       isFatal: (e) => e instanceof Error && e.message === "fatal",
     },
     controller.signal,
+    control,
   );
   return { events, result, controller };
 }
 
-const types = (events: EngineEvent[]) => events.map((e) => e.type);
+const types = (events: EngineEvent[]) =>
+  events.filter((e) => e.type !== "idled").map((e) => e.type);
 
 describe("default mode", () => {
   test("idles games under 2 hours together, then the rest one at a time, until no drops are left", async () => {
@@ -191,4 +195,107 @@ test("sort orders", () => {
   expect(ids("most-drops")).toEqual([2, 3, 1]);
   expect(ids("least-hours")).toEqual([2, 1, 3]);
   expect(ids("most-hours")).toEqual([3, 1, 2]);
+});
+
+describe("user controls", () => {
+  const settings = (more: Partial<Settings> = {}) => ({ ...DEFAULT_SETTINGS, ...more });
+
+  test("pause stops playing and resume picks up where it left off", async () => {
+    const sim = new SimSteam([game(1, 3, 1)]);
+    const control = new EngineControl(settings());
+    let pausedAt = -1;
+    sim.onTick = (s) => {
+      if (pausedAt < 0 && s.time >= 60_000) {
+        pausedAt = s.time;
+        control.pause();
+        setTimeout(() => control.resume(), 5);
+      }
+    };
+    const { events, result } = start(sim, {}, new AbortController(), control);
+    expect(await result).toBe("done");
+    expect(types(events)).toContain("user-paused");
+    expect(types(events)).toContain("user-resumed");
+    const pausedEntry = sim.history.find((h) => h.at === pausedAt && h.appIds.length === 0);
+    expect(pausedEntry).toBeDefined();
+    expect(sim.history.some((h) => h.at === pausedAt && h.appIds[0] === 1)).toBe(true);
+  });
+
+  test("skip moves the solo game to the end of the queue", async () => {
+    const sim = new SimSteam([game(1, 3, 1), game(2, 3, 1)]);
+    const control = new EngineControl(settings({ mode: "solo" }));
+    let skipped = false;
+    sim.onTick = () => {
+      if (!skipped) {
+        skipped = true;
+        control.skip();
+      }
+    };
+    const { events, result } = start(sim, { mode: "solo" }, new AbortController(), control);
+    expect(await result).toBe("done");
+    expect(events.find((e) => e.type === "skipped")).toMatchObject({ game: { appId: 1 } });
+    const done = events
+      .filter((e) => e.type === "game-done")
+      .map((e) => e.type === "game-done" && e.game.appId);
+    expect(done).toEqual([2, 1]);
+  });
+
+  test("skip while games idle together is refused", async () => {
+    const sim = new SimSteam([game(1, 0, 1), game(2, 0, 1)]);
+    const control = new EngineControl(settings());
+    let skipped = false;
+    sim.onTick = () => {
+      if (!skipped) {
+        skipped = true;
+        control.skip();
+      }
+    };
+    const { events, result } = start(sim, {}, new AbortController(), control);
+    await result;
+    expect(types(events)).toContain("skip-unavailable");
+  });
+
+  test("a settings change applies at once", async () => {
+    const sim = new SimSteam([game(1, 0, 1), game(2, 0, 1)]);
+    const control = new EngineControl(settings());
+    let changed = false;
+    sim.onTick = () => {
+      if (!changed) {
+        changed = true;
+        control.update(settings({ mode: "solo" }));
+      }
+    };
+    const { events, result } = start(sim, {}, new AbortController(), control);
+    await result;
+    expect(types(events)).toContain("settings-applied");
+    expect(sim.maxConcurrent).toBe(2);
+    const afterChange = events.slice(events.findIndex((e) => e.type === "settings-applied"));
+    expect(
+      afterChange
+        .filter((e) => e.type === "idling")
+        .every((e) => e.type === "idling" && e.how === "solo"),
+    ).toBe(true);
+  });
+
+  test("reports idled time for statistics, without paused or blocked time", async () => {
+    const sim = new SimSteam([game(1, 3, 1)]);
+    const { events, result } = start(sim);
+    await result;
+    const idled = events.reduce((n, e) => n + (e.type === "idled" ? e.ms : 0), 0);
+    expect(idled).toBe(20 * 60_000);
+  });
+
+  test("Ctrl+C while paused stops", async () => {
+    const sim = new SimSteam([game(1, 3, 5)]);
+    const control = new EngineControl(settings());
+    const controller = new AbortController();
+    sim.onTick = () => {
+      if (!control.paused) {
+        control.pause();
+        setTimeout(() => controller.abort(), 5);
+      }
+    };
+    const { result } = start(sim, {}, controller, control);
+    expect(await result).toBe("stopped");
+    expect(sim.playing).toEqual([]);
+  });
 });

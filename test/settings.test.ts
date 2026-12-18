@@ -54,3 +54,41 @@ describe("settings", () => {
     expect(parseAppId("dota")).toBeNull();
   });
 });
+
+describe("statistics", () => {
+  test("counts a run and adds it to the saved totals", async () => {
+    const { StatsTracker, loadStats, formatDuration } = await import("../src/stats/stats.ts");
+    const state = await dir();
+    const first = await StatsTracker.open(state);
+    first.onEvent({ type: "idled", ms: 90 * 60_000, games: 2 });
+    first.onEvent({
+      type: "drop",
+      game: { appId: 1, name: "A", hoursPlayed: 3, cardsRemaining: 1 },
+      dropped: 2,
+    });
+    first.onEvent({
+      type: "game-done",
+      game: { appId: 1, name: "A", hoursPlayed: 3, cardsRemaining: 0 },
+    });
+    await first.flush();
+    const second = await StatsTracker.open(state);
+    second.onEvent({ type: "idled", ms: 60_000, games: 1 });
+    await second.flush();
+    expect((await loadStats(state)).allTime).toEqual({
+      idledMs: 91 * 60_000,
+      cardsDropped: 2,
+      gamesFinished: 1,
+      runs: 2,
+    });
+    expect(second.run.idledMs).toBe(60_000);
+    expect(formatDuration(91 * 60_000)).toBe("1 h 31 min");
+    expect(formatDuration(30_000)).toBe("30 s");
+  });
+
+  test("a broken stats file starts from zero", async () => {
+    const { loadStats } = await import("../src/stats/stats.ts");
+    const state = await dir();
+    await writeFile(join(state, "stats.json"), "not json");
+    expect((await loadStats(state)).allTime.runs).toBe(0);
+  });
+});

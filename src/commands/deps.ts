@@ -22,6 +22,8 @@ export interface Deps {
   fetch: Fetch;
   clock: Clock;
   random: () => number;
+  /** True when both input and output are a terminal, so the interface can open. */
+  interactive: boolean;
   /**
    * Runs `handler` on the first Ctrl+C; a second one quits at once. Returns a function
    * that removes the handler.
@@ -41,6 +43,7 @@ export function realDeps(): Deps {
     fetch,
     clock: systemClock,
     random: Math.random,
+    interactive: process.stdin.isTTY === true && process.stdout.isTTY === true,
     onInterrupt: (handler) => {
       let pressed = false;
       const onSigint = () => {

@@ -1,7 +1,8 @@
 import type { IdleMode, Settings, SortOrder } from "../config/settings.ts";
 import type { BadgeGame, GameCardStatus } from "../steam/community/badges.ts";
 import type { IdleBackend } from "./backend.ts";
-import { type Clock, isAbortError } from "./clock.ts";
+import { abortError, type Clock, isAbortError } from "./clock.ts";
+import { EngineControl } from "./control.ts";
 
 const MINUTE = 60_000;
 
@@ -40,8 +41,17 @@ export type EngineEvent =
   | { type: "fast-cycle"; games: BadgeGame[] }
   | { type: "drop"; game: BadgeGame; dropped: number }
   | { type: "game-done"; game: BadgeGame }
+  /** Steam is busy elsewhere. */
   | { type: "paused" }
   | { type: "resumed" }
+  /** Paused or resumed by the user. */
+  | { type: "user-paused" }
+  | { type: "user-resumed" }
+  | { type: "skipped"; game: BadgeGame }
+  | { type: "skip-unavailable" }
+  | { type: "settings-applied" }
+  /** Time in which Steam counted our games. Comes often; meant for statistics. */
+  | { type: "idled"; ms: number; games: number }
   | { type: "retry"; error: string; waitMs: number }
   | { type: "done" }
   | { type: "stopped" };
@@ -61,13 +71,21 @@ export interface EngineDeps {
 
 export type EngineResult = "done" | "stopped";
 
-/** Idles until no drops are left (or forever in whitelist mode), or until the signal aborts. */
+/** A wait ended early because of a skip or a settings change. */
+type WaitResult = "elapsed" | "interrupted";
+
+/**
+ * Idles until no drops are left (or forever in whitelist mode), or until the signal aborts.
+ * Pass a control to pause, skip or change settings while it runs.
+ */
 export async function runEngine(
   settings: Settings,
   deps: EngineDeps,
   signal: AbortSignal,
+  control: EngineControl = new EngineControl(settings),
 ): Promise<EngineResult> {
-  const engine = new Engine(settings, deps, signal);
+  control.settings = settings;
+  const engine = new Engine(control, deps, signal);
   try {
     return await engine.run();
   } catch (error) {
@@ -82,23 +100,42 @@ export async function runEngine(
 class Engine {
   /** Drops last seen per game, to report drops as they happen. */
   private readonly known = new Map<number, number>();
+  /** Games skipped by the user; they go last for the rest of the run. */
+  private readonly skipped = new Set<number>();
   private playing: number[] = [];
   private retryWait = TIMINGS.retryMin as number;
 
   constructor(
-    private readonly settings: Settings,
+    private readonly control: EngineControl,
     private readonly deps: EngineDeps,
     private readonly signal: AbortSignal,
   ) {}
 
-  async run(): Promise<EngineResult> {
-    if (this.settings.mode === "whitelist") return this.runWhitelist();
+  private get settings(): Settings {
+    return this.control.settings;
+  }
 
+  async run(): Promise<EngineResult> {
     for (;;) {
-      const games = sortGames(
-        (await this.retrying(() => this.deps.scan())).filter((g) => g.cardsRemaining > 0),
-        this.settings.sort,
+      this.control.takeChanged();
+      if (this.settings.mode === "whitelist") {
+        if (this.settings.whitelist.length === 0) {
+          this.deps.emit({ type: "done" });
+          return "done";
+        }
+        await this.whitelistRound();
+        this.afterInterrupt();
+        continue;
+      }
+
+      const scanned = (await this.retrying(() => this.deps.scan())).filter(
+        (g) => g.cardsRemaining > 0,
       );
+      const sorted = sortGames(scanned, this.settings.sort);
+      const games = [
+        ...sorted.filter((g) => !this.skipped.has(g.appId)),
+        ...sorted.filter((g) => this.skipped.has(g.appId)),
+      ];
       this.deps.emit({ type: "scanned", games });
       for (const game of games) this.noteDrops(game, game.cardsRemaining);
       if (games.length === 0) {
@@ -106,6 +143,7 @@ class Engine {
         return "done";
       }
       await this.round(this.settings.mode, games);
+      this.afterInterrupt();
     }
   }
 
@@ -127,6 +165,12 @@ class Engine {
     }
   }
 
+  /** A skip that no solo game used, or a settings change, is answered here. */
+  private afterInterrupt(): void {
+    if (this.control.takeSkip()) this.deps.emit({ type: "skip-unavailable" });
+    if (this.control.takeChanged()) this.deps.emit({ type: "settings-applied" });
+  }
+
   /** Idles several games at once, then returns so the caller rescans. */
   private async together(games: BadgeGame[]): Promise<void> {
     const batch = games.slice(0, this.settings.maxGames);
@@ -140,14 +184,21 @@ class Engine {
     await this.idleFor(TIMINGS.multiRescan);
   }
 
-  /** Idles one game until its drops run out. */
+  /** Idles one game until its drops run out, it is skipped, or settings change. */
   private async solo(game: BadgeGame): Promise<void> {
     let current = game;
     this.play([current.appId]);
     for (;;) {
       const wait = current.cardsRemaining === 1 ? TIMINGS.soloLastDropCheck : TIMINGS.soloCheck;
       this.deps.emit({ type: "idling", how: "solo", games: [current], nextCheckMs: wait });
-      await this.idleFor(wait);
+      if ((await this.idleFor(wait)) === "interrupted") {
+        if (this.control.takeSkip()) {
+          this.skipped.add(current.appId);
+          this.deps.emit({ type: "skipped", game: current });
+        }
+        this.play([]);
+        return;
+      }
       const status = await this.retrying(() => this.deps.check(current.appId));
       current = { ...current, ...status };
       this.noteDrops(current, status.cardsRemaining);
@@ -173,23 +224,19 @@ class Engine {
       games: batch,
       nextCheckMs: TIMINGS.fastTogether,
     });
-    await this.idleFor(TIMINGS.fastTogether);
+    if ((await this.idleFor(TIMINGS.fastTogether)) === "interrupted") return;
     this.play([]);
     await this.deps.clock.sleep(TIMINGS.fastGap, this.signal);
     for (const game of batch) {
       this.play([game.appId]);
-      await this.idleFor(TIMINGS.fastEach);
+      if ((await this.idleFor(TIMINGS.fastEach)) === "interrupted") return;
     }
     this.play([]);
   }
 
-  /** Idles the whitelisted app IDs without checking drops, until stopped. */
-  private async runWhitelist(): Promise<EngineResult> {
+  /** Idles the whitelisted app IDs without checking drops, until interrupted. */
+  private async whitelistRound(): Promise<void> {
     const ids = this.settings.whitelist.slice(0, this.settings.maxGames);
-    if (ids.length === 0) {
-      this.deps.emit({ type: "done" });
-      return "done";
-    }
     const games = ids.map((appId) => ({
       appId,
       name: `App ${appId}`,
@@ -198,7 +245,7 @@ class Engine {
     }));
     this.play(ids);
     this.deps.emit({ type: "idling", how: "whitelist", games, nextCheckMs: null });
-    for (;;) await this.idleFor(60 * MINUTE);
+    while ((await this.idleFor(60 * MINUTE)) === "elapsed") {}
   }
 
   private play(appIds: number[]): void {
@@ -208,20 +255,71 @@ class Engine {
 
   /**
    * Waits `ms` of time in which Steam counted our games. Time spent blocked (playing
-   * elsewhere) does not count, and the games are sent again when Steam frees us.
+   * elsewhere) or paused does not count, and the games are sent again afterwards.
    */
-  private async idleFor(ms: number): Promise<void> {
+  private async idleFor(ms: number): Promise<WaitResult> {
     let left = ms;
     while (left > 0) {
+      if (this.control.paused) {
+        this.deps.backend.setGames([]);
+        this.deps.emit({ type: "user-paused" });
+        await this.until(() => !this.control.paused);
+        this.deps.backend.setGames(this.playing);
+        this.deps.emit({ type: "user-resumed" });
+      }
       if (this.deps.backend.isBlocked()) {
         this.deps.emit({ type: "paused" });
         await this.deps.backend.waitUntilFree(this.signal);
         this.deps.backend.setGames(this.playing);
         this.deps.emit({ type: "resumed" });
       }
+      if (this.control.interrupted) return "interrupted";
       const step = Math.min(left, TIMINGS.tick);
-      await this.deps.clock.sleep(step, this.signal);
-      if (!this.deps.backend.isBlocked()) left -= step;
+      const started = this.deps.clock.now();
+      await this.sleepUnlessWoken(step);
+      const elapsed = Math.min(this.deps.clock.now() - started, left);
+      if (!this.deps.backend.isBlocked() && !this.control.paused && elapsed > 0) {
+        left -= elapsed;
+        if (this.playing.length > 0) {
+          this.deps.emit({ type: "idled", ms: elapsed, games: this.playing.length });
+        }
+      }
+    }
+    return "elapsed";
+  }
+
+  /** Sleeps, but wakes early when the user pauses, skips or changes settings. */
+  private async sleepUnlessWoken(ms: number): Promise<void> {
+    const wake = new AbortController();
+    const onStop = () => wake.abort();
+    this.signal.addEventListener("abort", onStop, { once: true });
+    const removeWaker = this.control.onWake(() => wake.abort());
+    try {
+      await this.deps.clock.sleep(ms, wake.signal);
+    } catch (error) {
+      if (this.signal.aborted || !isAbortError(error)) throw error;
+    } finally {
+      this.signal.removeEventListener("abort", onStop);
+      removeWaker();
+    }
+  }
+
+  /** Waits until `done()` is true, checking after each control change. */
+  private async until(done: () => boolean): Promise<void> {
+    while (!done()) {
+      await new Promise<void>((resolve, reject) => {
+        const onStop = () => {
+          removeWaker();
+          reject(abortError());
+        };
+        if (this.signal.aborted) return onStop();
+        const removeWaker = this.control.onWake(() => {
+          this.signal.removeEventListener("abort", onStop);
+          removeWaker();
+          resolve();
+        });
+        this.signal.addEventListener("abort", onStop, { once: true });
+      });
     }
   }
 

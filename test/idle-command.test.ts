@@ -81,7 +81,14 @@ describe("idle", () => {
     expect(out).toContain("Found 2 games with 4 card drops left.");
     expect(out).toContain("Idling Dota 2 (3 drops left). Next check in 15 min.");
     expect(out).toContain("Card dropped: Dota 2 (+1, 2 left).");
-    expect(out.slice(-2)).toEqual(["Stopping… press Ctrl+C again to quit at once.", "Stopped."]);
+    expect(out.slice(-3)).toEqual([
+      "Stopping… press Ctrl+C again to quit at once.",
+      "Stopped.",
+      "This run: 15 min idled, 1 card dropped, 0 games finished",
+    ]);
+    expect(JSON.parse(await readFile(join(deps.paths.state, "stats.json"), "utf8"))).toEqual({
+      allTime: { idledMs: 15 * 60_000, cardsDropped: 1, gamesFinished: 0, runs: 1 },
+    });
     expect(client.played).toEqual([[570], []]);
   });
 

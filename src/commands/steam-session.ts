@@ -12,24 +12,32 @@ export interface OpenSession {
   reconnect: () => Promise<Connected>;
 }
 
+export interface SteamSessionHandle {
+  session: OpenSession;
+  /** Signs off and waits for any renewed refresh token to be saved. */
+  close: () => Promise<void>;
+}
+
 /**
- * Connects to Steam with the saved session, runs `work`, then signs off. Renewed refresh
- * tokens are saved, and the save is awaited before returning because the CLI exits next.
+ * Connects to Steam with the saved session and keeps the connection open until close().
+ * Renewed refresh tokens are saved as they arrive.
  */
-export async function withSteamSession<T>(
+export async function openSteamSession(
   deps: Deps,
   saved: SavedSession,
-  work: (session: OpenSession) => Promise<T>,
-): Promise<T> {
+): Promise<SteamSessionHandle> {
   const client = deps.createSteamClient();
   // steam-user emits "error" when the connection ends for good. With no listener that
   // would crash the process, so keep one for the whole session. Others react to it.
-  const ignoreLateErrors = () => {};
-  client.on("error", ignoreLateErrors);
+  client.on("error", () => {});
   let pendingSave: Promise<void> = Promise.resolve();
   const options = {
     refreshToken: saved.refreshToken,
     machineName: deviceName(deps.hostname),
+  };
+  const close = async () => {
+    client.logOff();
+    await pendingSave;
   };
   try {
     const connected = await connect(client, {
@@ -46,15 +54,32 @@ export async function withSteamSession<T>(
       },
     });
     const community = new CommunityClient(connected.steamId, connected.cookies, deps.fetch);
-    return await work({
-      connected,
-      community,
-      client,
-      // The refresh-token listener from the first connect stays registered.
-      reconnect: () => connect(client, { ...options }),
-    });
+    return {
+      session: {
+        connected,
+        community,
+        client,
+        // The refresh-token listener from the first connect stays registered.
+        reconnect: () => connect(client, { ...options }),
+      },
+      close,
+    };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+/** Connects to Steam with the saved session, runs `work`, then signs off. */
+export async function withSteamSession<T>(
+  deps: Deps,
+  saved: SavedSession,
+  work: (session: OpenSession) => Promise<T>,
+): Promise<T> {
+  const handle = await openSteamSession(deps, saved);
+  try {
+    return await work(handle.session);
   } finally {
-    client.logOff();
-    await pendingSave;
+    await handle.close();
   }
 }

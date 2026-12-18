@@ -1,0 +1,184 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
+import { cleanup, render } from "ink-testing-library";
+import type { Deps } from "../../src/commands/deps.ts";
+import { loadSettings } from "../../src/config/settings.ts";
+import { saveSession } from "../../src/steam/session/store.ts";
+import { App } from "../../src/ui/App.tsx";
+import { AppModel } from "../../src/ui/app-model.ts";
+import { FakeClock, FakeSteamClient, fakeToken, STEAM_ID, testDeps } from "../helpers/fakes.ts";
+
+const fixture = (name: string) =>
+  readFileSync(join(import.meta.dir, "..", "fixtures", name), "utf8");
+const badges = fixture("synthetic-badges-p1.html").replace(
+  /<a class="page(link|btn)"[^>]*>[^<]*<\/a>/g,
+  "",
+);
+const gamecards = fixture("synthetic-gamecards.html");
+
+async function signedIn(overrides: Partial<Deps> = {}) {
+  const deps = await testDeps({
+    fetch: async (url: string) => new Response(url.includes("/gamecards/") ? gamecards : badges),
+    clock: new FakeClock(true),
+    ...overrides,
+  });
+  await saveSession(deps.paths.config, {
+    accountName: "alice",
+    steamId: STEAM_ID,
+    refreshToken: fakeToken(new Date("2027-07-01T00:00:00Z")),
+    savedAt: "2026-12-01T00:00:00.000Z",
+  });
+  return deps;
+}
+
+let debugFrame: (() => string) | undefined;
+const until = async (check: () => boolean, ms = 2000) => {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) throw new Error(`timed out${debugFrame ? `:\n${debugFrame()}` : ""}`);
+    await new Promise((r) => setTimeout(r, 5));
+  }
+};
+
+const plain = (text: string) => stripVTControlCharacters(text);
+
+afterEach(() => cleanup());
+
+describe("app model", () => {
+  test("starts idling, then pause, resume and quit tell Steam", async () => {
+    const client = new FakeSteamClient();
+    const deps = await signedIn({ createSteamClient: () => client });
+    const model = await AppModel.create(deps);
+    await model.start();
+    await until(() => model.getState().phase === "idling");
+    expect(model.getState().idling?.games[0]?.name).toBe("Dota 2");
+    expect(model.getState().dropsLeft).toBe(4);
+
+    model.pause();
+    await until(() => model.getState().phase === "paused");
+    expect(client.played.at(-1)).toEqual([]);
+    model.resume();
+    await until(() => model.getState().phase === "idling");
+    expect(client.played.at(-1)).toEqual([570]);
+
+    await model.quit();
+    expect(client.played.at(-1)).toEqual([]);
+    expect(client.loggedOff).toBe(true);
+  });
+
+  test("without a session it asks for /login", async () => {
+    const model = await AppModel.create(await testDeps());
+    await model.start();
+    expect(model.getState().phase).toBe("signed-out");
+    expect(model.getState().log.at(-1)?.text).toMatch(/Type \/login/);
+  });
+
+  test("a rejected session signs out and says how to sign in again", async () => {
+    const deps = await signedIn({ createSteamClient: () => new FakeSteamClient(27) });
+    const model = await AppModel.create(deps);
+    await model.start();
+    expect(model.getState().phase).toBe("signed-out");
+  });
+
+  test("mode changes are saved and applied to the running engine", async () => {
+    const client = new FakeSteamClient();
+    const deps = await signedIn({ createSteamClient: () => client });
+    const model = await AppModel.create(deps);
+    await model.start();
+    await until(() => model.getState().phase === "idling");
+    await model.setMode("solo");
+    expect((await loadSettings(deps.paths.config)).mode).toBe("solo");
+    await until(() => model.getState().log.some((l) => l.text.includes("Settings changed")));
+    await model.quit();
+  });
+});
+
+describe("opening the interface", () => {
+  test("the first open waits for /start", async () => {
+    const deps = await signedIn();
+    const model = await AppModel.create(deps);
+    await model.open();
+    expect(model.getState().phase).toBe("ready");
+    expect(model.getState().account).toBe("alice");
+  });
+
+  test("quitting while idling makes the next open idle again", async () => {
+    const client = new FakeSteamClient();
+    const deps = await signedIn({ createSteamClient: () => client });
+    const first = await AppModel.create(deps);
+    await first.start();
+    await until(() => first.getState().phase === "idling");
+    await first.quit();
+
+    const second = await AppModel.create(deps);
+    await second.open();
+    await until(() => second.getState().phase === "idling");
+    await second.quit();
+  });
+
+  test("quitting while paused or stopped makes the next open wait", async () => {
+    const deps = await signedIn();
+    const first = await AppModel.create(deps);
+    await first.start();
+    await until(() => first.getState().phase === "idling");
+    first.pause();
+    await until(() => first.getState().phase === "paused");
+    await first.quit();
+
+    const second = await AppModel.create(deps);
+    await second.open();
+    expect(second.getState().phase).toBe("ready");
+    await second.quit();
+  });
+});
+
+describe("interface", () => {
+  test("shows the status box and handles commands, keys and the quit question", async () => {
+    const client = new FakeSteamClient();
+    const deps = await signedIn({ createSteamClient: () => client });
+    const model = await AppModel.create(deps);
+    const ui = render(<App model={model} />);
+    void model.start();
+    const frame = () => plain(ui.lastFrame() ?? "");
+    debugFrame = frame;
+    await until(() => frame().includes("Idling Dota 2"));
+    expect(frame()).toContain("next check");
+    expect(frame()).toContain("4 drops left in 2 games");
+
+    ui.stdin.write("p");
+    await until(() => frame().includes("Paused. Press p to resume."));
+    ui.stdin.write("p");
+    await until(() => frame().includes("Idling Dota 2"));
+
+    for (const ch of "/sort most-drops") ui.stdin.write(ch);
+    await until(() => frame().includes("> /sort most-drops"));
+    ui.stdin.write("\r");
+    await until(() => model.getState().settings.sort === "most-drops");
+
+    ui.stdin.write("q");
+    await until(() => frame().includes("Quit?"));
+    ui.stdin.write("n");
+    await until(() => !frame().includes("Quit?"));
+    expect(client.loggedOff).toBe(false);
+
+    ui.stdin.write("\u0003");
+    await until(() => frame().includes("Quit?"));
+    ui.stdin.write("y");
+    await until(() => client.loggedOff);
+    expect(client.played.at(-1)).toEqual([]);
+  });
+
+  test("typing / lists matching commands", async () => {
+    const model = await AppModel.create(await testDeps());
+    const ui = render(<App model={model} />);
+    ui.stdin.write("/");
+    ui.stdin.write("s");
+    await until(() => plain(ui.lastFrame() ?? "").includes("/skip"));
+    const frame = plain(ui.lastFrame() ?? "");
+    expect(frame).toContain("/start");
+    expect(frame).toContain("/settings");
+    expect(frame).not.toContain("/pause");
+  });
+});

@@ -1,0 +1,452 @@
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import qrcode from "qrcode-terminal";
+import type { Deps } from "../commands/deps.ts";
+import { clockTime } from "../commands/idle.ts";
+import { openSteamSession, type SteamSessionHandle } from "../commands/steam-session.ts";
+import {
+  type IdleMode,
+  loadSettings,
+  type Settings,
+  type SortOrder,
+  saveSettings,
+} from "../config/settings.ts";
+import { EngineControl } from "../idle/control.ts";
+import { describeEvent } from "../idle/describe.ts";
+import { type EngineEvent, runEngine } from "../idle/engine.ts";
+import { isFatal, steamEngineDeps } from "../idle/steam-engine.ts";
+import { StatsTracker, type Totals } from "../stats/stats.ts";
+import type { BadgeGame } from "../steam/community/badges.ts";
+import type { LoginPrompter } from "../steam/session/login.ts";
+import { loginWithQr } from "../steam/session/login.ts";
+import { deleteSession, loadSession, saveSession } from "../steam/session/store.ts";
+import { deviceName, redact } from "../steam/session/token.ts";
+
+export type Phase =
+  | "starting"
+  /** Signed in (or a saved session exists) but not idling; waits for /start. */
+  | "ready"
+  | "signed-out"
+  | "signing-in"
+  | "connecting"
+  | "scanning"
+  | "idling"
+  | "paused"
+  | "busy-elsewhere"
+  | "done"
+  | "stopped"
+  | "error";
+
+export type Tone = "normal" | "good" | "warn" | "error" | "dim";
+
+export interface LogLine {
+  id: number;
+  text: string;
+  tone: Tone;
+}
+
+export interface IdlingNow {
+  how: "together" | "solo" | "whitelist";
+  games: BadgeGame[];
+  /** Clock time of the next drop check, or null when there is none. */
+  nextCheckAt: number | null;
+}
+
+export interface AppState {
+  phase: Phase;
+  account: string | null;
+  settings: Settings;
+  idling: IdlingNow | null;
+  /** Games with drops from the last scan. */
+  lastScan: BadgeGame[] | null;
+  dropsLeft: number | null;
+  run: Totals;
+  allTime: (Totals & { runs: number }) | null;
+  log: LogLine[];
+}
+
+const RUNNING: readonly Phase[] = ["scanning", "idling", "paused", "busy-elsewhere"];
+
+/**
+ * Everything the interface shows and does, without React: the Steam session, the engine,
+ * statistics and the log. The interface subscribes and renders `state`.
+ */
+export class AppModel {
+  #state: AppState;
+  #listeners = new Set<() => void>();
+  #nextId = 1;
+  #handle: SteamSessionHandle | null = null;
+  #control: EngineControl;
+  #engine: { stop: AbortController; done: Promise<void> } | null = null;
+  #stats: StatsTracker | null = null;
+  #login: AbortController | null = null;
+
+  constructor(
+    private readonly deps: Deps,
+    settings: Settings,
+  ) {
+    this.#control = new EngineControl(settings);
+    this.#state = {
+      phase: "starting",
+      account: null,
+      settings,
+      idling: null,
+      lastScan: null,
+      dropsLeft: null,
+      run: { idledMs: 0, cardsDropped: 0, gamesFinished: 0 },
+      allTime: null,
+      log: [],
+    };
+  }
+
+  static async create(deps: Deps): Promise<AppModel> {
+    return new AppModel(deps, await loadSettings(deps.paths.config));
+  }
+
+  // Store for useSyncExternalStore.
+  subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+
+  getState = (): AppState => this.#state;
+
+  get paths(): Deps["paths"] {
+    return this.deps.paths;
+  }
+
+  get running(): boolean {
+    return RUNNING.includes(this.#state.phase);
+  }
+
+  log(text: string, tone: Tone = "normal"): void {
+    const stamp = clockTime(this.deps.now());
+    const lines = text.split("\n").map((line, i) => ({
+      id: this.#nextId++,
+      text: i === 0 ? `[${stamp}] ${line}` : line,
+      tone,
+    }));
+    this.#set({ log: [...this.#state.log, ...lines] });
+  }
+
+  /** Lines without a timestamp, such as tables and help. */
+  print(lines: string[], tone: Tone = "normal"): void {
+    this.#set({
+      log: [...this.#state.log, ...lines.map((text) => ({ id: this.#nextId++, text, tone }))],
+    });
+  }
+
+  /**
+   * Opens the way the last session ended: idling if it was idling at quit, otherwise
+   * waiting for /start. The very first open waits for /start.
+   */
+  async open(): Promise<void> {
+    const { idling } = await loadUiState(this.deps.paths.state);
+    if (idling) return this.start();
+    let saved: Awaited<ReturnType<typeof loadSession>> = null;
+    try {
+      saved = await loadSession(this.deps.paths.config);
+    } catch (error) {
+      return this.#fail(error);
+    }
+    if (!saved) {
+      this.#set({ phase: "signed-out" });
+      this.log("Not signed in. Type /login to sign in with the Steam mobile app.", "warn");
+      return;
+    }
+    this.#set({ phase: "ready", account: saved.accountName });
+    this.log("Type /start to begin idling.");
+  }
+
+  /** Connects if needed and starts idling. */
+  async start(): Promise<void> {
+    if (this.running || this.#state.phase === "connecting") {
+      this.log("Already idling.", "dim");
+      return;
+    }
+    if (this.#state.phase === "signing-in") return;
+    let saved: Awaited<ReturnType<typeof loadSession>>;
+    try {
+      saved = await loadSession(this.deps.paths.config);
+    } catch (error) {
+      return this.#fail(error);
+    }
+    if (!saved) {
+      this.#set({ phase: "signed-out", account: null });
+      this.log("Not signed in. Type /login to sign in with the Steam mobile app.", "warn");
+      return;
+    }
+
+    if (!this.#handle) {
+      this.#set({ phase: "connecting", account: saved.accountName });
+      try {
+        this.#handle = await openSteamSession(this.deps, saved);
+      } catch (error) {
+        return this.#fail(error);
+      }
+      const { connected } = this.#handle.session;
+      this.#set({ account: connected.personaName ?? saved.accountName });
+      this.log(`Signed in as ${connected.personaName ?? saved.accountName}.`, "good");
+    }
+    this.#stats ??= await StatsTracker.open(this.deps.paths.state);
+    this.#set({ allTime: this.#stats.allTime });
+
+    const stop = new AbortController();
+    const handle = this.#handle;
+    if (this.#control.paused) this.#control.resume();
+    this.#set({ phase: "scanning" });
+    this.log(`Idling in ${this.#state.settings.mode} mode.`);
+    const done = runEngine(
+      this.#state.settings,
+      steamEngineDeps(this.deps, handle.session, {
+        getSettings: () => this.#control.settings,
+        log: (message) => this.log(message, "dim"),
+        emit: (event) => this.#onEvent(event),
+      }),
+      stop.signal,
+      this.#control,
+    ).then(
+      () => {
+        if (this.#engine?.stop === stop) this.#engine = null;
+      },
+      (error) => this.#fail(error),
+    );
+    this.#engine = { stop, done };
+  }
+
+  /** Stops idling but stays connected. */
+  async stop(): Promise<void> {
+    const engine = this.#engine;
+    if (!engine) return;
+    engine.stop.abort();
+    await engine.done;
+    this.#engine = null;
+  }
+
+  pause(): void {
+    if (!this.running) {
+      this.log("Not idling. Type /start to begin.", "dim");
+      return;
+    }
+    if (!this.#control.pause()) this.log("Already paused. Press p or type /resume.", "dim");
+  }
+
+  resume(): void {
+    if (!this.running) {
+      this.log("Not idling. Type /start to begin.", "dim");
+      return;
+    }
+    if (!this.#control.resume()) this.log("Not paused.", "dim");
+  }
+
+  togglePause(): void {
+    if (this.#control.paused) this.resume();
+    else this.pause();
+  }
+
+  skip(): void {
+    if (!this.running) {
+      this.log("Not idling.", "dim");
+      return;
+    }
+    this.#control.skip();
+  }
+
+  /** Saves new settings and applies them to a running engine at once. */
+  async updateSettings(change: Partial<Settings>, message: string): Promise<void> {
+    const settings = { ...this.#state.settings, ...change };
+    await saveSettings(this.deps.paths.config, settings);
+    this.#set({ settings });
+    this.log(message);
+    if (this.#engine) this.#control.update(settings);
+    else this.#control.settings = settings;
+  }
+
+  setMode(mode: IdleMode): Promise<void> {
+    return this.updateSettings({ mode }, `Mode set to ${mode}.`);
+  }
+
+  setSort(sort: SortOrder): Promise<void> {
+    return this.updateSettings({ sort }, `Sort order set to ${sort}.`);
+  }
+
+  setMaxGames(maxGames: number): Promise<void> {
+    return this.updateSettings({ maxGames }, `Up to ${maxGames} games at once.`);
+  }
+
+  /** Signs in with a QR code drawn in the log, then starts idling. */
+  async login(): Promise<void> {
+    if (this.#state.phase === "signing-in") return;
+    await this.#signOff();
+    const abort = new AbortController();
+    this.#login = abort;
+    this.#set({ phase: "signing-in" });
+    const prompter: LoginPrompter = {
+      info: (message) => this.log(message),
+      showQr: (url) =>
+        qrcode.generate(url, { small: true }, (art) => this.print(["", ...art.split("\n")])),
+      ask: () => Promise.reject(new Error("Use `idle-master login --password` for passwords.")),
+    };
+    const session = this.deps.createAuthSession(deviceName(this.deps.hostname));
+    abort.signal.addEventListener("abort", () => session.cancelLoginAttempt(), { once: true });
+    try {
+      const result = await loginWithQr(prompter, session);
+      if (abort.signal.aborted) return;
+      await saveSession(this.deps.paths.config, {
+        ...result,
+        savedAt: this.deps.now().toISOString(),
+      });
+      this.log(`Signed in as ${result.accountName}. Session saved.`, "good");
+    } catch (error) {
+      if (abort.signal.aborted) return;
+      this.#set({ phase: "signed-out" });
+      this.log(`Sign-in failed: ${redact(messageOf(error))}`, "error");
+      return;
+    } finally {
+      this.#login = null;
+    }
+    this.#set({ phase: "ready", account: this.#state.account });
+    this.log("Type /start to begin idling.");
+  }
+
+  async logout(): Promise<void> {
+    await this.#signOff();
+    const deleted = await deleteSession(this.deps.paths.config);
+    this.#set({ phase: "signed-out", account: null, idling: null });
+    this.log(deleted ? "Signed out. The saved session was deleted." : "Not signed in.");
+  }
+
+  /** Stops idling, tells Steam, saves statistics. True if it was connected to Steam. */
+  async quit(): Promise<boolean> {
+    this.#login?.abort();
+    // Paused counts as not idling: the next open waits for /start.
+    const idling = this.running && !this.#control.paused;
+    await saveUiState(this.deps.paths.state, { idling }).catch(() => {});
+    const wasConnected = this.#handle !== null;
+    await this.#signOff();
+    await this.#stats?.flush();
+    return wasConnected;
+  }
+
+  async #signOff(): Promise<void> {
+    await this.stop();
+    const handle = this.#handle;
+    this.#handle = null;
+    await handle?.close();
+  }
+
+  #onEvent(event: EngineEvent): void {
+    this.#stats?.onEvent(event);
+    const now = this.deps.clock.now();
+    switch (event.type) {
+      case "scanned":
+        this.#set({
+          lastScan: event.games,
+          dropsLeft: event.games.reduce((n, g) => n + g.cardsRemaining, 0),
+        });
+        break;
+      case "idling":
+        this.#set({
+          phase: this.#control.paused ? "paused" : "idling",
+          idling: {
+            how: event.how,
+            games: event.games,
+            nextCheckAt: event.nextCheckMs === null ? null : now + event.nextCheckMs,
+          },
+        });
+        break;
+      case "drop":
+        this.#set({ dropsLeft: Math.max(0, (this.#state.dropsLeft ?? 0) - event.dropped) });
+        break;
+      case "paused":
+        this.#set({ phase: "busy-elsewhere" });
+        break;
+      case "user-paused":
+        this.#set({ phase: "paused" });
+        break;
+      case "resumed":
+      case "user-resumed":
+        this.#set({ phase: "idling" });
+        break;
+      case "done":
+        this.#set({ phase: "done", idling: null, dropsLeft: 0 });
+        break;
+      case "stopped":
+        this.#set({ phase: "stopped", idling: null });
+        break;
+    }
+    if (this.#stats) this.#set({ run: { ...this.#stats.run }, allTime: this.#stats.allTime });
+    const line = describeEvent(event);
+    if (line !== null) this.log(line, toneOf(event));
+  }
+
+  async #fail(error: unknown): Promise<void> {
+    this.#engine = null;
+    this.log(redact(messageOf(error)), "error");
+    if (isFatal(error) || isSessionRejected(error)) {
+      const handle = this.#handle;
+      this.#handle = null;
+      await handle?.close();
+      this.#set({ phase: "signed-out", idling: null });
+      this.log("Type /login to sign in again.", "warn");
+      return;
+    }
+    this.#set({ phase: "error", idling: null });
+    this.log("Type /start to try again.", "dim");
+  }
+
+  #set(change: Partial<AppState>): void {
+    this.#state = { ...this.#state, ...change };
+    for (const listener of this.#listeners) listener();
+  }
+}
+
+export const UI_STATE_FILE = "interface.json";
+
+/** What the interface remembers between runs. */
+export interface UiState {
+  /** Whether it was idling when it quit, so the next open idles again. */
+  idling: boolean;
+}
+
+export async function loadUiState(stateDir: string): Promise<UiState> {
+  try {
+    const data = JSON.parse(await readFile(join(stateDir, UI_STATE_FILE), "utf8"));
+    return { idling: data?.idling === true };
+  } catch {
+    return { idling: false };
+  }
+}
+
+export async function saveUiState(stateDir: string, state: UiState): Promise<void> {
+  await mkdir(stateDir, { recursive: true, mode: 0o700 });
+  const target = join(stateDir, UI_STATE_FILE);
+  const temp = `${target}.${process.pid}.tmp`;
+  await writeFile(temp, `${JSON.stringify(state, null, 2)}\n`);
+  await rename(temp, target);
+}
+
+function toneOf(event: EngineEvent): Tone {
+  switch (event.type) {
+    case "drop":
+    case "game-done":
+    case "done":
+      return "good";
+    case "paused":
+    case "user-paused":
+    case "retry":
+      return "warn";
+    case "skip-unavailable":
+      return "dim";
+    default:
+      return "normal";
+  }
+}
+
+function isSessionRejected(error: unknown): boolean {
+  return error instanceof Error && error.name === "SessionRejectedError";
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

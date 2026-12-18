@@ -1,9 +1,9 @@
 import { type IdleMode, loadSettings } from "../config/settings.ts";
-import { type EngineEvent, runEngine } from "../idle/engine.ts";
-import { SteamIdleBackend } from "../idle/steam-backend.ts";
-import { WebSessionKeeper } from "../idle/web-session.ts";
-import type { BadgeGame } from "../steam/community/badges.ts";
-import { checkGame, NotSignedInError, scanBadges } from "../steam/community/scanner.ts";
+import { describeEvent } from "../idle/describe.ts";
+import { runEngine } from "../idle/engine.ts";
+import { steamEngineDeps } from "../idle/steam-engine.ts";
+import { describeTotals, StatsTracker } from "../stats/stats.ts";
+import { NotSignedInError } from "../steam/community/scanner.ts";
 import { SessionRejectedError } from "../steam/session/connection.ts";
 import { loadSession } from "../steam/session/store.ts";
 import type { Deps } from "./deps.ts";
@@ -13,9 +13,6 @@ export interface IdleOptions {
   /** Overrides the mode from the settings for this run. */
   mode?: IdleMode;
 }
-
-const isFatal = (error: unknown) =>
-  error instanceof SessionRejectedError || error instanceof NotSignedInError;
 
 export async function idleCommand(deps: Deps, options: IdleOptions = {}): Promise<number> {
   const saved = await loadSession(deps.paths.config);
@@ -37,32 +34,23 @@ export async function idleCommand(deps: Deps, options: IdleOptions = {}): Promis
     controller.abort();
   });
 
+  const stats = await StatsTracker.open(deps.paths.state);
+
   try {
-    await withSteamSession(deps, saved, async ({ client, community, connected, reconnect }) => {
+    await withSteamSession(deps, saved, async (session) => {
+      const { connected } = session;
       log(`Signed in as ${connected.personaName ?? connected.steamId}. Mode: ${settings.mode}.`);
-      const web = new WebSessionKeeper(client, community, deps.clock);
-      const backend = new SteamIdleBackend(client, {
-        clock: deps.clock,
-        reconnect,
-        isFatal,
-        onReconnected: (next) => {
-          web.update(next.cookies);
-          log("Connected to Steam again.");
-        },
-        onReconnectFailed: (error) =>
-          log(`Could not connect to Steam yet (${messageOf(error)}). Trying again in 2 min.`),
-      });
       await runEngine(
         settings,
-        {
-          clock: deps.clock,
-          random: deps.random,
-          backend,
-          scan: () => web.run(() => scanBadges(community, { skipAppIds: settings.blacklist })),
-          check: (appId) => web.run(() => checkGame(community, appId)),
-          emit: (event) => log(describeEvent(event)),
-          isFatal,
-        },
+        steamEngineDeps(deps, session, {
+          getSettings: () => settings,
+          log,
+          emit: (event) => {
+            stats.onEvent(event);
+            const line = describeEvent(event);
+            if (line !== null) log(line);
+          },
+        }),
         controller.signal,
       );
     });
@@ -74,70 +62,14 @@ export async function idleCommand(deps: Deps, options: IdleOptions = {}): Promis
     throw error;
   } finally {
     removeInterrupt();
+    await stats.flush();
   }
+  if (stats.run.idledMs > 0) log(describeTotals("This run", stats.run));
   return 0;
 }
 
-export function describeEvent(event: EngineEvent): string {
-  switch (event.type) {
-    case "scanned": {
-      const drops = event.games.reduce((sum, g) => sum + g.cardsRemaining, 0);
-      return `Found ${plural(event.games.length, "game")} with ${plural(drops, "card drop")} left.`;
-    }
-    case "idling": {
-      const next =
-        event.nextCheckMs === null ? "" : ` Next check in ${duration(event.nextCheckMs)}.`;
-      if (event.how === "whitelist") {
-        return `Idling ${plural(event.games.length, "whitelisted app")} until you press Ctrl+C: ${names(event.games)}.`;
-      }
-      if (event.how === "solo") {
-        const [game] = event.games as [BadgeGame];
-        return `Idling ${game.name} (${plural(game.cardsRemaining, "drop")} left).${next}`;
-      }
-      return `Idling ${plural(event.games.length, "game")} together: ${names(event.games)}.${next}`;
-    }
-    case "fast-cycle":
-      return `Fast mode: ${plural(event.games.length, "game")} together for 5 min, then each alone for 5 s.`;
-    case "drop":
-      return `Card dropped: ${event.game.name} (+${event.dropped}, ${event.game.cardsRemaining} left).`;
-    case "game-done":
-      return `${event.game.name} has no drops left.`;
-    case "paused":
-      return "Steam is busy: the account is playing on another device. Paused until it's free.";
-    case "resumed":
-      return "Steam is free again. Resumed idling.";
-    case "retry":
-      return `Could not load the Steam pages (${event.error}). Trying again in ${duration(event.waitMs)}.`;
-    case "done":
-      return "All card drops collected. Nothing left to idle.";
-    case "stopped":
-      return "Stopped.";
-  }
-}
-
-function names(games: BadgeGame[], shown = 3): string {
-  const list = games
-    .slice(0, shown)
-    .map((g) => g.name)
-    .join(", ");
-  return games.length > shown ? `${list} and ${games.length - shown} more` : list;
-}
-
-function duration(ms: number): string {
-  if (ms < 60_000) return `${Math.round(ms / 1000)} s`;
-  return `${Math.round(ms / 60_000)} min`;
-}
-
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
-
-function clockTime(date: Date): string {
+export function clockTime(date: Date): string {
   return [date.getHours(), date.getMinutes(), date.getSeconds()]
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

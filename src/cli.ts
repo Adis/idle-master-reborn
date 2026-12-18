@@ -13,11 +13,13 @@ import {
   listCommand,
   UsageError,
 } from "./commands/settings.ts";
+import { statsCommand } from "./commands/stats.ts";
 import { whoamiCommand } from "./commands/whoami.ts";
 import { resolvePaths } from "./config/paths.ts";
 import { IDLE_MODES, type IdleMode } from "./config/settings.ts";
 import { redact } from "./steam/session/token.ts";
 import { hideDependencyWarnings } from "./terminal/warnings.ts";
+import { runInterface } from "./ui/run.tsx";
 
 export const VERSION: string = pkg.version;
 
@@ -25,6 +27,7 @@ const HELP = `idle-master ${VERSION}
 Idle Steam games for trading card drops, from the terminal.
 
 Usage:
+  idle-master             Open the interactive interface (in a terminal)
   idle-master <command> [options]
 
 Commands:
@@ -46,6 +49,7 @@ Commands:
                   Games for whitelist mode
   whitelist list
   config          Show the settings and where they are kept
+  stats           Show time idled and cards dropped, all time
   logout          Delete the saved session
 
 Options:
@@ -53,8 +57,7 @@ Options:
   -h, --help      Print this help and exit
       --paths     Print where settings and logs are kept
 
-Settings live in config.json in the config folder (see --paths).
-The interactive interface arrives in a later milestone.`;
+Settings live in config.json in the config folder (see --paths).`;
 
 export interface CliResult {
   exitCode: number;
@@ -70,6 +73,7 @@ const COMMANDS = [
   "blacklist",
   "whitelist",
   "config",
+  "stats",
   "logout",
 ] as const;
 type Command = (typeof COMMANDS)[number];
@@ -112,7 +116,16 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
   }
 
   const [command, ...rest] = positionals;
-  if (command === undefined) return { exitCode: 0, stdout: HELP };
+  if (command === undefined) {
+    const d = deps();
+    if (!d.interactive) return { exitCode: 0, stdout: HELP };
+    try {
+      return { exitCode: await runInterface(d) };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return { exitCode: 1, stderr: redact(message) };
+    }
+  }
   if (!isCommand(command)) return usageError(`Unknown command '${command}'`);
   const takesArgs = command === "blacklist" || command === "whitelist";
   if (!takesArgs && rest.length > 0) return usageError(`Unexpected argument '${rest[0]}'`);
@@ -160,6 +173,8 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
         };
       case "config":
         return { exitCode: await configCommand(d) };
+      case "stats":
+        return { exitCode: await statsCommand(d) };
       case "logout":
         return { exitCode: await logoutCommand(d) };
     }
