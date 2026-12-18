@@ -2,58 +2,68 @@
 
 Idle your Steam games from the terminal on Linux or Windows so their trading cards drop, without the Steam desktop client.
 
-This is a port of [Idle Master Extended](https://github.com/jonas-med-ett-s/idle_master_extended) by Jonas Nilson, which is itself a fork of [Idle Master](https://github.com/jshackles/idle_master) by jshackles. Both are Windows apps and no longer maintained.
+This is a Linux port of [Idle Master Extended](https://github.com/jonas-med-ett-s/idle_master_extended) by Jonas Nilson, which is itself a fork of [Idle Master](https://github.com/jshackles/idle_master) by jshackles. Both are Windows apps and no longer maintained.
+
+> **Status:** early development. You can sign in and idle your games for card drops, in an interactive terminal interface or from a plain command line. See the roadmap below.
 
 ## How it works
 
 - You sign in once by scanning a QR code with the Steam mobile app. The app keeps a refresh token, never your password.
 - It reads your badge pages to find games with card drops left.
-- It tells the Steam network you are playing those games, the same way the Steam client does, so you don't need the client running. It works over SSH, in tmux and on headless servers.
+- It tells the Steam network you are playing those games, the same way the Steam client does, so you don't need the client running. It works over SSH and in tmux.
 - It keeps the original's idling modes: one game at a time, many at once for games under 2 hours, and fast mode.
 - If you start playing a game on another device, it pauses and resumes when you stop.
 
-## Install
-
-Download the file for your system from the [latest release](https://github.com/Adis/idle-master-reborn/releases/latest). Each binary contains everything it needs; there is nothing else to install.
-
-**Linux** (`idle-master-<version>-linux-x64`, or `-linux-arm64` for a Raspberry Pi 4/5 or other 64-bit ARM machine):
+## Signing in
 
 ```sh
-mkdir -p ~/.local/bin
-mv ~/Downloads/idle-master-*-linux-x64 ~/.local/bin/idle-master
-chmod +x ~/.local/bin/idle-master
-idle-master --version
+idle-master login              # scan the QR code with the Steam mobile app
+idle-master login --password   # or use account name, password and Steam Guard
+idle-master whoami             # show the account and check the connection
+idle-master logout             # delete the saved session
 ```
 
-If `idle-master` is not found, add `~/.local/bin` to your `PATH`.
+The session is saved in `session.json`, readable only by your user account:
 
-**Windows** (`idle-master-<version>-windows-x64.exe`): put it in a folder of your choice, rename it to `idle-master.exe` if you like, and run it from Windows Terminal or PowerShell. Windows SmartScreen may warn the first time, because the file isn't code-signed: choose "More info", then "Run anyway". The old `cmd.exe` console can draw the sign-in QR code badly; Windows Terminal is recommended.
+| System  | Settings and session                            | Statistics and logs                                 |
+| ------- | ----------------------------------------------- | --------------------------------------------------- |
+| Linux   | `~/.config/idle-master` (or `$XDG_CONFIG_HOME`) | `~/.local/state/idle-master` (or `$XDG_STATE_HOME`) |
+| Windows | `%APPDATA%\idle-master`                         | `%LOCALAPPDATA%\idle-master`                        |
 
-**Check the download** (optional): the release has a `SHA256SUMS` file. On Linux, run `sha256sum -c SHA256SUMS --ignore-missing` in the download folder. On Windows, compare the output of `Get-FileHash idle-master-*.exe` with the line in the file.
+`idle-master --paths` prints the folders it uses. It holds a refresh token that Steam accepts for about 200 days, never your password. Steam lists the app under Authorized devices as "Idle Master on <hostname>", where you can revoke it.
 
-## First run
+## Games with card drops
 
 ```sh
-idle-master login     # scan the QR code with the Steam mobile app (Steam Guard, then the QR icon)
-idle-master           # open the interface, then type /start
+idle-master games                       # games with drops left, their hours and drop counts
+idle-master games --all                 # also games with no drops left
+idle-master games --save-pages ./pages  # also save the raw badge pages
 ```
 
-That's it. The next time you open `idle-master`, it carries on the way you left it.
+`--save-pages` is for reporting parsing problems. The saved pages contain your profile name and avatar, so check them before sharing.
 
 ## The interface
 
-Run `idle-master` with no command in a terminal. It takes over the whole terminal until you quit, then gives your previous screen back. The first time, type `/start` to begin idling. After that it opens the way you left it: if it was idling when you quit, it starts idling again; if not, it waits for `/start`.
+Run `idle-master` with no command in a terminal. The first time, type `/start` to begin idling. After that it opens the way you left it: if it was idling when you quit, it starts idling again; if not, it waits for `/start`.
 
-- Events appear in the log at the top. PgUp and PgDn scroll it, End jumps back to the newest line.
-- The box at the bottom shows what is idling, a countdown to the next drop check, and the drops left.
-- Type `/` to see the commands, and press Tab to complete them: `/start`, `/pause`, `/resume`, `/skip`, `/mode <mode>`, `/sort <order>`, `/max <n>`, `/blacklist`, `/whitelist`, `/games`, `/stats`, `/settings`, `/login`, `/logout`, `/help`, `/quit`.
+- Events scroll by as they happen. The box at the bottom shows what is idling, a countdown to the next drop check, and the drops left.
+- Type `/` to see the commands, and press Tab to complete them: `/pause`, `/resume`, `/skip`, `/mode <mode>`, `/sort <order>`, `/max <n>`, `/blacklist`, `/whitelist`, `/games`, `/stats`, `/settings`, `/login`, `/logout`, `/help`, `/quit`.
 - When the input line is empty, `p` pauses or resumes, `s` skips the current game, and `q` quits.
 - Quitting (`q`, `/quit` or Ctrl+C) always asks first. Then it tells Steam you stopped playing.
 - `/login` signs in with a QR code. To sign in with a password, use `idle-master login --password` outside the interface.
 
-Changes you make to the mode, sort order and limits are saved and take effect at once.
+Changes you make to the mode, sort order and limits are saved to `config.json` and take effect at once.
 
-## Idling modes
+## Idling
+
+```sh
+idle-master idle                  # idle until every card has dropped; Ctrl+C stops
+idle-master idle --mode fast      # use another mode for this run
+idle-master blacklist add 570     # never idle this app ID (also: remove, list)
+idle-master whitelist add 440     # app IDs for whitelist mode (also: remove, list)
+idle-master config                # show the settings and where they are kept
+idle-master stats                 # time idled and cards dropped, all time
+```
 
 | Mode            | What it does                                                                                        |
 | --------------- | --------------------------------------------------------------------------------------------------- |
@@ -63,63 +73,40 @@ Changes you make to the mode, sort order and limits are saved and take effect at
 | `fast`          | All games run together for 5 minutes, then each runs alone for 5 seconds, and the cycle repeats.    |
 | `whitelist`     | Idles only the app IDs on the whitelist, with no drop checks, until you stop it.                    |
 
-A solo game is rechecked every 15 minutes (5 when one drop is left), games running together every 6 minutes.
+A solo game is rechecked every 15 minutes (5 when one drop is left), games running together every 6 minutes. If you start a game on another device, idling pauses and resumes by itself when you stop.
 
-## Commands
+Settings live in `config.json` in the config folder. Edit it to change `mode`, `sort` (`steam`, `most-drops`, `least-hours`, `most-hours`) or `maxGames` (1 to 32).
+
+## Roadmap
+
+1. Repo skeleton, tooling and CI (done)
+2. Steam sign-in and saved session (done)
+3. Windows build (done)
+4. Badge scanner (done)
+5. Idle engine (done)
+6. Terminal interface (this milestone)
+7. Packaging and release binaries
+
+## Windows
+
+Use `idle-master-windows-x64.exe` from a Windows Terminal or PowerShell window. Windows Terminal is recommended: the old `cmd.exe` console can draw the sign-in QR code badly. If the QR code doesn't scan, use `login --password` instead.
+
+## Building from source
+
+You need [Bun](https://bun.sh) (the version in `.bun-version`).
 
 ```sh
-idle-master login              # sign in with a QR code
-idle-master login --password   # or with account name, password and Steam Guard
-idle-master whoami             # show the account and check the connection
-idle-master games [--all]      # games with drops left (--all: every game with cards)
-idle-master idle [--mode fast] # idle without the interface, until every card has dropped
-idle-master blacklist add 570  # never idle this app ID (also: remove, list)
-idle-master whitelist add 440  # app IDs for whitelist mode (also: remove, list)
-idle-master config             # show the settings and where they are kept
-idle-master stats              # time idled and cards dropped, all time
-idle-master logout             # delete the saved session
-idle-master --paths            # where settings, statistics and the log are kept
+bun install
+bun run dev -- --help      # run from source
+bun test                   # run the tests
+bun run build              # build a single binary at dist/idle-master
 ```
 
-`idle` prints one line per event and stops cleanly on Ctrl+C, so it suits scripts and servers.
-
-## Running on a server
-
-To idle on a headless Linux machine and keep going after reboots, run `idle-master idle` as a systemd user service. Sign in once with `idle-master login`, then follow the steps at the top of [packaging/idle-master.service](packaging/idle-master.service). Logs go to `journalctl --user -u idle-master` and to the log file.
-
-## Where files live
-
-| System  | Settings and session                            | Statistics and logs                                 |
-| ------- | ----------------------------------------------- | --------------------------------------------------- |
-| Linux   | `~/.config/idle-master` (or `$XDG_CONFIG_HOME`) | `~/.local/state/idle-master` (or `$XDG_STATE_HOME`) |
-| Windows | `%APPDATA%\idle-master`                         | `%LOCALAPPDATA%\idle-master`                        |
-
-- `session.json`: the saved sign-in, readable only by your user account. It holds a refresh token that Steam accepts for about 200 days, never your password.
-- `config.json`: settings. You can edit it: `mode`, `sort` (`steam`, `most-drops`, `least-hours`, `most-hours`), `maxGames` (1 to 32), `blacklist`, `whitelist`.
-- `stats.json`: statistics. `interface.json`: whether the interface was idling when it quit.
-- `idle-master.log`: what happened, with timestamps. It rotates at 1 MB and keeps one old file. Tokens and cookies are removed from it.
-
-## Troubleshooting
-
-- **The QR code doesn't scan.** Make the terminal window bigger or the font smaller, use Windows Terminal on Windows, or sign in with `idle-master login --password`.
-- **"Steam rejected the saved session".** The sign-in expired or was revoked. Run `idle-master login` again.
-- **"Waiting: the account is playing on another device".** Steam only counts one playing session. Idling resumes by itself when you stop playing elsewhere.
-- **No drops for a game under 2 hours.** In `default` mode, games under 2 hours idle together until they pass 2 hours; drops come after that. This is how Steam's card drops work for most games.
-- **Something else.** Run `idle-master whoami`, and attach the log file (see `idle-master --paths`) when you report a problem. For badge page problems, `idle-master games --save-pages ./pages` saves the raw pages; they contain your profile name and avatar, so check them before sharing.
-
-## Uninstall
-
-1. `idle-master logout` deletes the saved session.
-2. In your Steam account settings, under Authorized devices, remove "Idle Master on <your computer's name>".
-3. Delete the binary and the two folders listed under [Where files live](#where-files-live).
+`bun run build:linux-x64`, `bun run build:linux-arm64` and `bun run build:windows-x64` build for a specific system. Windows binaries cross-compile from Linux. `scripts/build.ts` drives the build and inlines a few files that dependencies would otherwise read from `node_modules` at runtime. The binaries include the Bun runtime, so they need nothing else installed and are about 110 MB.
 
 ## Use at your own risk
 
 Idling games is a grey area under Valve's terms. Tools like this have been used for years, but use it at your own risk.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for building from source, tests and releases. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
