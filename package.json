@@ -6,10 +6,10 @@
   "private": true,
   "type": "module",
   "bin": {
-    "idle-master": "src/cli.ts"
+    "idle-master": "src/main.ts"
   },
   "scripts": {
-    "dev": "bun run src/cli.ts",
+    "dev": "bun run src/main.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",

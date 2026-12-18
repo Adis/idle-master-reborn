@@ -80,7 +80,7 @@ if (name !== undefined && !target) {
 }
 
 const result = await Bun.build({
-  entrypoints: ["src/cli.ts"],
+  entrypoints: ["src/main.ts"],
   minify: true,
   plugins: [inlineRuntimeFiles],
   compile: {
