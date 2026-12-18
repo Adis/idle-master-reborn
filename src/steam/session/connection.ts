@@ -1,5 +1,6 @@
 import type { EventEmitter } from "node:events";
 import SteamUser from "steam-user";
+import { isClientRefreshToken } from "./token.ts";
 
 /** EResult codes that mean the saved refresh token no longer works. */
 const SESSION_REJECTED = new Set([5, 15, 26, 27, 121]); // InvalidPassword, AccessDenied, Revoked, Expired, InvalidSignature
@@ -53,6 +54,9 @@ export interface ConnectOptions {
  * cookies arrive. The client stays connected; call `client.logOff()` when done.
  */
 export function connect(client: SteamClient, options: ConnectOptions): Promise<Connected> {
+  if (!isClientRefreshToken(options.refreshToken)) {
+    return Promise.reject(new SessionRejectedError());
+  }
   return new Promise((resolve, reject) => {
     let steamId: string | null = null;
     let personaName: string | null = null;

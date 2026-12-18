@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { deviceName, redact, tokenExpiry } from "../../src/steam/session/token.ts";
+import {
+  deviceName,
+  isClientRefreshToken,
+  redact,
+  tokenExpiry,
+} from "../../src/steam/session/token.ts";
 import { fakeToken } from "../helpers/fakes.ts";
 
 test("reads the expiry from a JWT", () => {
@@ -23,4 +28,11 @@ test("redacts tokens and cookie values", () => {
   expect(clean).not.toContain("=123");
   expect(clean).toContain("[token]");
   expect(clean).toContain("steamLoginSecure=[redacted]");
+});
+
+test("recognizes Steam client refresh tokens", () => {
+  expect(isClientRefreshToken(fakeToken(new Date()))).toBe(true);
+  expect(isClientRefreshToken(fakeToken(new Date(), { aud: ["web"] }))).toBe(false);
+  expect(isClientRefreshToken(fakeToken(new Date(), { iss: "other" }))).toBe(false);
+  expect(isClientRefreshToken("nope")).toBe(false);
 });

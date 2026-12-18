@@ -65,7 +65,6 @@ describe("whoami", () => {
   test("saves a renewed refresh token", async () => {
     const deps = await signedIn({ createSteamClient: () => new FakeSteamClient("ok", "renewed") });
     await whoamiCommand(deps);
-    await Bun.sleep(5);
     expect((await loadSession(deps.paths.config))?.refreshToken).toBe("renewed");
   });
 

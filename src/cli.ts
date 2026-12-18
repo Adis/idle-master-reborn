@@ -7,11 +7,12 @@ import { logoutCommand } from "./commands/logout.ts";
 import { whoamiCommand } from "./commands/whoami.ts";
 import { resolvePaths } from "./config/paths.ts";
 import { redact } from "./steam/session/token.ts";
+import { hideDependencyWarnings } from "./terminal/warnings.ts";
 
 export const VERSION: string = pkg.version;
 
 const HELP = `idle-master ${VERSION}
-Idle Steam games for trading card drops, from a Linux terminal.
+Idle Steam games for trading card drops, from the terminal.
 
 Usage:
   idle-master <command> [options]
@@ -96,6 +97,7 @@ function usageError(message: string): CliResult {
 }
 
 if (import.meta.main) {
+  hideDependencyWarnings();
   const result = await run(process.argv.slice(2));
   if (result.stdout) console.log(result.stdout);
   if (result.stderr) console.error(result.stderr);
