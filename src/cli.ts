@@ -19,7 +19,6 @@ import { resolvePaths } from "./config/paths.ts";
 import { IDLE_MODES, type IdleMode } from "./config/settings.ts";
 import { redact } from "./steam/session/token.ts";
 import { hideDependencyWarnings } from "./terminal/warnings.ts";
-import { runInterface } from "./ui/run.tsx";
 
 export const VERSION: string = pkg.version;
 
@@ -120,6 +119,8 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
     const d = deps();
     if (!d.interactive) return { exitCode: 0, stdout: HELP };
     try {
+      // Loaded only here, so plain commands never load the interface library.
+      const { runInterface } = await import("./ui/run.tsx");
       return { exitCode: await runInterface(d) };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
