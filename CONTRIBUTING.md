@@ -20,7 +20,8 @@ CI runs the same checks on every pull request and builds the Linux x64 and arm64
 
 | Folder                 | What lives there                   |
 | ---------------------- | ---------------------------------- |
-| `src/cli.ts`           | Entry point and argument parsing   |
+| `src/main.ts`          | Entry point                        |
+| `src/cli.ts`           | Argument parsing and commands      |
 | `src/config/`          | Settings file and data paths       |
 | `src/steam/session/`   | Sign-in, tokens and web cookies    |
 | `src/steam/community/` | Badge and game card page parsers   |

@@ -57,6 +57,7 @@ jobs:
       # works inside the repo but crashes everywhere else.
       - name: Smoke test outside the repo
         if: matrix.target == 'linux-x64'
+        timeout-minutes: 2
         run: |
           cp dist/${{ matrix.file }} "$RUNNER_TEMP/"
           cd "$RUNNER_TEMP"
@@ -77,6 +78,8 @@ jobs:
     name: Smoke test windows-x64
     needs: build
     runs-on: windows-latest
+    # A hung binary must fail the check, not keep it running for hours.
+    timeout-minutes: 5
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -85,9 +88,12 @@ jobs:
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
+          Write-Host "--version"
           ./idle-master-windows-x64.exe --version
           if ($LASTEXITCODE -ne 0) { throw "--version failed" }
+          Write-Host "--paths"
           ./idle-master-windows-x64.exe --paths
+          Write-Host "whoami"
           ./idle-master-windows-x64.exe whoami
           if ($LASTEXITCODE -ne 1) { throw "whoami should exit 1 when signed out, got $LASTEXITCODE" }
           exit 0
