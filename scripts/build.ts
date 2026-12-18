@@ -42,6 +42,13 @@ const PATCHES: Patch[] = [
     find: 'require(require("path").join(__dirname, "src" ,"lzma_worker.js"))',
     replace: () => 'require("./src/lzma_worker.js")',
   },
+  {
+    // Ink loads React devtools when DEV=true and the package is installed. The bundler
+    // still tries to resolve it and fails; the binary never needs it.
+    file: /[\\/]ink[\\/]build[\\/]reconciler\.js$/,
+    find: "await import('./devtools.js');",
+    replace: () => "",
+  },
 ];
 
 const inlineRuntimeFiles: BunPlugin = {

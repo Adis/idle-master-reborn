@@ -170,6 +170,7 @@ export async function testDeps(overrides: Partial<Deps> = {}): Promise<Deps & { 
     clock: systemClock,
     random: () => 0.5,
     onInterrupt: () => () => {},
+    interactive: false,
     ...overrides,
     lines,
   };
@@ -182,13 +183,17 @@ export class FakeClock {
   /** Called after each sleep, to script what happens meanwhile. */
   onSleep?: (clock: FakeClock) => void;
 
+  /** With yieldToTimers, each sleep also waits for real timers, so other work can run. */
+  constructor(private readonly yieldToTimers = false) {}
+
   now(): number {
     return this.time;
   }
 
   async sleep(ms: number, signal?: AbortSignal): Promise<void> {
     if (signal?.aborted) throw abortError();
-    await Promise.resolve();
+    if (this.yieldToTimers) await new Promise((resolve) => setTimeout(resolve, 1));
+    else await Promise.resolve();
     this.time += ms;
     this.sleeps.push(ms);
     this.onSleep?.(this);

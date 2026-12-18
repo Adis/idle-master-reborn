@@ -9,8 +9,9 @@ describe("cli", () => {
     expect((await run(["-v"])).stdout).toBe(pkg.version);
   });
 
-  test("no arguments prints help listing the commands", async () => {
-    const result = await run([]);
+  test("no arguments outside a terminal prints help listing the commands", async () => {
+    const deps = await testDeps();
+    const result = await run([], () => deps);
     expect(result.exitCode).toBe(0);
     for (const command of ["login", "whoami", "logout"]) expect(result.stdout).toContain(command);
   });

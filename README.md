@@ -4,7 +4,7 @@ Idle your Steam games from the terminal on Linux or Windows so their trading car
 
 This is a Linux port of [Idle Master Extended](https://github.com/jonas-med-ett-s/idle_master_extended) by Jonas Nilson, which is itself a fork of [Idle Master](https://github.com/jshackles/idle_master) by jshackles. Both are Windows apps and no longer maintained.
 
-> **Status:** early development. You can sign in, list the games with card drops left and idle them from a plain command line. The terminal interface comes next. See the roadmap below.
+> **Status:** early development. You can sign in and idle your games for card drops, in an interactive terminal interface or from a plain command line. See the roadmap below.
 
 ## How it works
 
@@ -42,6 +42,18 @@ idle-master games --save-pages ./pages  # also save the raw badge pages
 
 `--save-pages` is for reporting parsing problems. The saved pages contain your profile name and avatar, so check them before sharing.
 
+## The interface
+
+Run `idle-master` with no command in a terminal. It signs in with the saved session and starts idling right away.
+
+- Events scroll by as they happen. The box at the bottom shows what is idling, a countdown to the next drop check, and the drops left.
+- Type `/` to see the commands, and press Tab to complete them: `/pause`, `/resume`, `/skip`, `/mode <mode>`, `/sort <order>`, `/max <n>`, `/blacklist`, `/whitelist`, `/games`, `/stats`, `/settings`, `/login`, `/logout`, `/help`, `/quit`.
+- When the input line is empty, `p` pauses or resumes, `s` skips the current game, and `q` quits.
+- Quitting (`q`, `/quit` or Ctrl+C) always asks first. Then it tells Steam you stopped playing.
+- `/login` signs in with a QR code. To sign in with a password, use `idle-master login --password` outside the interface.
+
+Changes you make to the mode, sort order and limits are saved to `config.json` and take effect at once.
+
 ## Idling
 
 ```sh
@@ -50,6 +62,7 @@ idle-master idle --mode fast      # use another mode for this run
 idle-master blacklist add 570     # never idle this app ID (also: remove, list)
 idle-master whitelist add 440     # app IDs for whitelist mode (also: remove, list)
 idle-master config                # show the settings and where they are kept
+idle-master stats                 # time idled and cards dropped, all time
 ```
 
 | Mode            | What it does                                                                                        |
@@ -70,8 +83,8 @@ Settings live in `config.json` in the config folder. Edit it to change `mode`, `
 2. Steam sign-in and saved session (done)
 3. Windows build (done)
 4. Badge scanner (done)
-5. Idle engine (this milestone)
-6. Terminal interface
+5. Idle engine (done)
+6. Terminal interface (this milestone)
 7. Packaging and release binaries
 
 ## Windows
