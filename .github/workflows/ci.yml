@@ -97,3 +97,32 @@ jobs:
           ./idle-master-windows-x64.exe whoami
           if ($LASTEXITCODE -ne 1) { throw "whoami should exit 1 when signed out, got $LASTEXITCODE" }
           exit 0
+
+  # Temporary: finds out what makes the Windows binary hang. Removed before merge.
+  diag-windows:
+    name: Diagnose Windows hang
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun scripts/diag/build.ts
+      - name: Run each binary with a 30 second limit
+        shell: pwsh
+        run: |
+          Get-ChildItem dist/diag/*.exe | ForEach-Object {
+            $out = New-TemporaryFile
+            $p = Start-Process -FilePath $_.FullName -ArgumentList "--version" -NoNewWindow -PassThru -RedirectStandardOutput $out
+            if ($p.WaitForExit(30000)) {
+              Write-Host "$($_.Name): exit $($p.ExitCode) output: $(Get-Content $out -Raw)"
+            } else {
+              $p.Kill()
+              Write-Host "$($_.Name): HUNG. output so far: $(Get-Content $out -Raw)"
+            }
+          }
+          Write-Host "bun run src/cli.ts --version:"
+          $p = Start-Process -FilePath bun -ArgumentList "run","src/cli.ts","--version" -NoNewWindow -PassThru
+          if (-not $p.WaitForExit(30000)) { $p.Kill(); Write-Host "bun run: HUNG" } else { Write-Host "bun run: exit $($p.ExitCode)" }
