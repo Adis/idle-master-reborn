@@ -163,6 +163,7 @@ export async function testDeps(overrides: Partial<Deps> = {}): Promise<Deps & { 
     hostname: "testbox",
     now: () => new Date("2026-12-18T00:00:00Z"),
     out: (line) => lines.push(line),
+    logFile: () => {},
     prompter: new FakePrompter(),
     createAuthSession: () => new FakeAuthSession({ actionRequired: false }),
     createSteamClient: () => new FakeSteamClient(),

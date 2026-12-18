@@ -1,6 +1,7 @@
 import { hostname } from "node:os";
 import { type AppPaths, resolvePaths } from "../config/paths.ts";
 import { type Clock, systemClock } from "../idle/clock.ts";
+import { LogFile, logFilePath } from "../logging/log-file.ts";
 import type { Fetch } from "../steam/community/web.ts";
 import { createSteamClient, type SteamClientFactory } from "../steam/session/connection.ts";
 import {
@@ -16,6 +17,8 @@ export interface Deps {
   hostname: string;
   now: () => Date;
   out: (line: string) => void;
+  /** Adds a line to the log file. */
+  logFile: (line: string) => void;
   prompter: LoginPrompter;
   createAuthSession: AuthSessionFactory;
   createSteamClient: SteamClientFactory;
@@ -32,8 +35,11 @@ export interface Deps {
 }
 
 export function realDeps(): Deps {
+  const paths = resolvePaths();
+  const log = new LogFile(logFilePath(paths.state));
   return {
-    paths: resolvePaths(),
+    paths,
+    logFile: (line) => log.write(line),
     hostname: hostname(),
     now: () => new Date(),
     out: (line) => console.log(line),

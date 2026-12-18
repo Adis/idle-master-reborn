@@ -17,6 +17,7 @@ import { statsCommand } from "./commands/stats.ts";
 import { whoamiCommand } from "./commands/whoami.ts";
 import { resolvePaths } from "./config/paths.ts";
 import { IDLE_MODES, type IdleMode } from "./config/settings.ts";
+import { logFilePath } from "./logging/log-file.ts";
 import { redact } from "./steam/session/token.ts";
 import { hideDependencyWarnings } from "./terminal/warnings.ts";
 import { runInterface } from "./ui/run.tsx";
@@ -55,7 +56,7 @@ Commands:
 Options:
   -v, --version   Print the version and exit
   -h, --help      Print this help and exit
-      --paths     Print where settings and logs are kept
+      --paths     Print where settings, statistics and the log are kept
 
 Settings live in config.json in the config folder (see --paths).`;
 
@@ -112,7 +113,10 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
   if (values.help) return { exitCode: 0, stdout: HELP };
   if (values.paths) {
     const paths = resolvePaths();
-    return { exitCode: 0, stdout: `config: ${paths.config}\nstate:  ${paths.state}` };
+    return {
+      exitCode: 0,
+      stdout: `config: ${paths.config}\nstate:  ${paths.state}\nlog:    ${logFilePath(paths.state)}`,
+    };
   }
 
   const [command, ...rest] = positionals;
@@ -123,6 +127,7 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
       return { exitCode: await runInterface(d) };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      d.logFile(`Error: ${message}`);
       return { exitCode: 1, stderr: redact(message) };
     }
   }
@@ -148,8 +153,8 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
     return usageError("--all and --save-pages only go with games");
   }
 
+  const d = deps();
   try {
-    const d = deps();
     switch (command) {
       case "login":
         return { exitCode: await loginCommand(d, { password: values.password === true }) };
@@ -181,6 +186,7 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
   } catch (error) {
     if (error instanceof UsageError) return usageError(error.message);
     const message = error instanceof Error ? error.message : String(error);
+    d.logFile(`Error in ${command}: ${message}`);
     return { exitCode: 1, stderr: redact(message) };
   }
 }

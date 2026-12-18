@@ -1,0 +1,119 @@
+name: Release
+
+# Push a tag like v1.0.0 to publish a release. The tag must match package.json.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Check version and run the checks
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - id: version
+        name: Tag matches package.json
+        run: |
+          version=$(bun -e 'console.log(require("./package.json").version)')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $version"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Changelog has notes for this version
+        run: bun scripts/release-notes.ts "${{ steps.version.outputs.version }}" > /dev/null
+      - run: bun run typecheck
+      - run: bun run lint
+      - run: bun test
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: verify
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - target: linux-x64
+            file: idle-master-linux-x64
+          - target: linux-arm64
+            file: idle-master-linux-arm64
+          - target: windows-x64
+            file: idle-master-windows-x64.exe
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun run build:${{ matrix.target }}
+      - name: Smoke test outside the repo
+        if: matrix.target == 'linux-x64'
+        timeout-minutes: 2
+        run: |
+          cp dist/${{ matrix.file }} "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          test "$(./${{ matrix.file }} --version)" = "${{ needs.verify.outputs.version }}"
+      - name: Name with the version
+        run: |
+          name="${{ matrix.file }}"
+          versioned="${name/idle-master-/idle-master-${{ needs.verify.outputs.version }}-}"
+          mv "dist/$name" "dist/$versioned"
+          echo "VERSIONED=$versioned" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: dist/${{ env.VERSIONED }}
+          if-no-files-found: error
+
+  smoke-windows:
+    name: Smoke test windows-x64
+    needs: [verify, build]
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-x64
+      - name: Run the binary
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem *.exe | Select-Object -First 1
+          $version = & $exe.FullName --version
+          if ($version -ne "${{ needs.verify.outputs.version }}") { throw "--version printed '$version'" }
+
+  publish:
+    name: Publish the release
+    needs: [verify, build, smoke-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/download-artifact@v8
+        with:
+          path: release
+          merge-multiple: true
+      - name: Checksums
+        working-directory: release
+        run: sha256sum idle-master-* > SHA256SUMS && cat SHA256SUMS
+      - name: Release notes
+        run: bun scripts/release-notes.ts "${{ needs.verify.outputs.version }}" > notes.md
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --title "Idle Master $GITHUB_REF_NAME" \
+            --notes-file notes.md \
+            --verify-tag

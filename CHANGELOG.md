@@ -1,0 +1,17 @@
+# Changelog
+
+All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
+
+## [1.0.0] - unreleased
+
+The first public release.
+
+- Sign in once with a QR code from the Steam mobile app, or with account name, password and Steam Guard. Only a refresh token is saved, never your password.
+- Idle games for trading card drops over the Steam network, with no Steam client needed. Works over SSH and on headless machines.
+- Idle Master's modes: default, solo, one-then-many, fast and whitelist, with the original timers. Blacklist and whitelist.
+- Pauses while you play on another device and resumes by itself.
+- Fullscreen terminal interface: live status with a countdown, `/commands` with Tab completion, `p` pause, `s` skip, `q` quit (always confirmed). It reopens idling or waiting, the way you left it.
+- Plain commands for scripts and servers: `idle`, `games`, `whoami`, `stats`, `blacklist`, `whitelist`, `config`.
+- Statistics: time idled, cards dropped, games finished.
+- A log file in the state folder, rotated at 1 MB, with tokens and cookies removed.
+- Binaries for Linux x64, Linux arm64 and Windows x64.

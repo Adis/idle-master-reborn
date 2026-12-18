@@ -120,6 +120,7 @@ export class AppModel {
   }
 
   log(text: string, tone: Tone = "normal"): void {
+    this.deps.logFile(text);
     const stamp = clockTime(this.deps.now());
     const lines = text.split("\n").map((line, i) => ({
       id: this.#nextId++,

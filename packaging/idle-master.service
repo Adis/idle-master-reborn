@@ -1,0 +1,29 @@
+# Runs `idle-master idle` as a systemd user service, for headless machines.
+#
+# 1. Sign in once:              idle-master login
+# 2. Copy this file to:          ~/.config/systemd/user/idle-master.service
+# 3. Check the binary path below (ExecStart).
+# 4. Start it now and at boot:   systemctl --user enable --now idle-master
+# 5. Keep it running while you are logged out:
+#                                loginctl enable-linger "$USER"
+# 6. Follow it:                  journalctl --user -u idle-master -f
+#
+# It stops when every card has dropped. Restart=on-failure brings it back after
+# network trouble, but not after a normal finish.
+
+[Unit]
+Description=Idle Master: idle Steam games for trading card drops
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/idle-master idle
+Restart=on-failure
+RestartSec=5min
+# Ctrl+C equivalent: stop idling and tell Steam.
+KillSignal=SIGINT
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target
