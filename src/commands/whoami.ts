@@ -17,16 +17,20 @@ export async function whoamiCommand(deps: Deps): Promise<number> {
   deps.out(`Session:  ${describeExpiry(tokenExpiry(saved.refreshToken), deps.now())}`);
 
   const client = deps.createSteamClient();
+  // Saves of renewed tokens, awaited before returning: the CLI exits right after.
+  let pendingSave: Promise<void> = Promise.resolve();
   try {
     const connected = await connect(client, {
       refreshToken: saved.refreshToken,
       machineName: deviceName(deps.hostname),
       onRefreshToken: (refreshToken) => {
-        void saveSession(deps.paths.config, {
-          ...saved,
-          refreshToken,
-          savedAt: deps.now().toISOString(),
-        });
+        pendingSave = pendingSave.then(() =>
+          saveSession(deps.paths.config, {
+            ...saved,
+            refreshToken,
+            savedAt: deps.now().toISOString(),
+          }),
+        );
       },
     });
     deps.out(`Steam:    connected${connected.personaName ? ` as ${connected.personaName}` : ""}`);
@@ -43,6 +47,7 @@ export async function whoamiCommand(deps: Deps): Promise<number> {
     throw error;
   } finally {
     client.logOff();
+    await pendingSave;
   }
 }
 
