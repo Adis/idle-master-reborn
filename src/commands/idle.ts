@@ -27,7 +27,10 @@ export async function idleCommand(deps: Deps, options: IdleOptions = {}): Promis
     return 1;
   }
 
-  const log = (message: string) => deps.out(`[${clockTime(deps.now())}] ${message}`);
+  const log = (message: string) => {
+    deps.out(`[${clockTime(deps.now())}] ${message}`);
+    deps.logFile(message);
+  };
   const controller = new AbortController();
   const removeInterrupt = deps.onInterrupt(() => {
     log("Stopping… press Ctrl+C again to quit at once.");
