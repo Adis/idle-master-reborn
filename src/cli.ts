@@ -1,4 +1,3 @@
-#!/usr/bin/env bun
 import { parseArgs } from "node:util";
 import pkg from "../package.json" with { type: "json" };
 import { type Deps, realDeps } from "./commands/deps.ts";
@@ -18,7 +17,6 @@ import { whoamiCommand } from "./commands/whoami.ts";
 import { resolvePaths } from "./config/paths.ts";
 import { IDLE_MODES, type IdleMode } from "./config/settings.ts";
 import { redact } from "./steam/session/token.ts";
-import { hideDependencyWarnings } from "./terminal/warnings.ts";
 
 export const VERSION: string = pkg.version;
 
@@ -200,13 +198,4 @@ function isIdleMode(value: string): value is IdleMode {
 
 function usageError(message: string): CliResult {
   return { exitCode: 2, stderr: `${message}\nRun "idle-master --help" for usage.` };
-}
-
-if (import.meta.main) {
-  hideDependencyWarnings();
-  const result = await run(process.argv.slice(2));
-  if (result.stdout) console.log(result.stdout);
-  if (result.stderr) console.error(result.stderr);
-  // steam-user can keep sockets open after logOff; exit explicitly.
-  process.exit(result.exitCode);
 }
