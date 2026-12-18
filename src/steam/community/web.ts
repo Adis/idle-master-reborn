@@ -20,8 +20,23 @@ export function pageSignedInAs(html: string): string | null {
 }
 
 /** Talks to steamcommunity.com as the signed-in user. */
+/**
+ * The Web API access token inside the steamLoginSecure cookie, which looks like
+ * `<steamid>%7C%7C<jwt>`. Null when the cookie is missing.
+ */
+export function accessTokenFromCookies(cookies: string[]): string | null {
+  for (const cookie of cookies) {
+    const match = /^\s*steamLoginSecure=([^;]+)/.exec(cookie);
+    if (!match?.[1]) continue;
+    const token = decodeURIComponent(match[1]).split("||")[1];
+    if (token) return token;
+  }
+  return null;
+}
+
 export class CommunityClient {
   #cookie: string;
+  #accessToken: string | null;
 
   constructor(
     readonly steamId: string,
@@ -29,11 +44,23 @@ export class CommunityClient {
     private readonly fetcher: Fetch = fetch,
   ) {
     this.#cookie = cookieHeader(cookies);
+    this.#accessToken = accessTokenFromCookies(cookies);
+  }
+
+  /** The Web API access token from the current cookies. */
+  get accessToken(): string | null {
+    return this.#accessToken;
+  }
+
+  /** Fetches a URL outside steamcommunity.com, such as the Web API. */
+  fetchUrl(url: string): Promise<Response> {
+    return this.fetcher(url);
   }
 
   /** Replaces the cookies, after Steam renewed the web session. */
   setCookies(cookies: string[]): void {
     this.#cookie = cookieHeader(cookies);
+    this.#accessToken = accessTokenFromCookies(cookies);
   }
 
   get profileUrl(): string {

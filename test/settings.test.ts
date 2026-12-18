@@ -37,6 +37,12 @@ describe("settings", () => {
     expect(() => parseSettings({ maxGames: 33 })).toThrow(/"maxGames" must be a whole number/);
     expect(() => parseSettings({ blacklist: ["570"] })).toThrow(/"blacklist" must be a list/);
     expect(() => parseSettings([])).toThrow(SettingsError);
+    expect(() => parseSettings({ skipPrivateGames: "yes" })).toThrow(/"skipPrivateGames"/);
+  });
+
+  test("private games are skipped unless turned off", () => {
+    expect(DEFAULT_SETTINGS.skipPrivateGames).toBe(true);
+    expect(parseSettings({ skipPrivateGames: false }).skipPrivateGames).toBe(false);
   });
 
   test("broken JSON is an error, not a silent reset", async () => {

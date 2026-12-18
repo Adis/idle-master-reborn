@@ -10,6 +10,7 @@ The first public release.
 - Idle games for trading card drops over the Steam network, with no Steam client needed. Works over SSH and on headless machines.
 - Idle Master's modes: default, solo, one-then-many, fast and whitelist, with the original timers. Blacklist and whitelist.
 - Pauses while you play on another device and resumes by itself.
+- Games you marked private in your Steam library are never idled, unless you turn that off with `/private off` or `skipPrivateGames` in `config.json`. The list is read from Steam on every scan. `games` and `/games` show what was skipped and why.
 - Fullscreen terminal interface with a startup banner: live status with a countdown, `/commands` with Tab completion, `p` pause, `s` skip, `q` quit (always confirmed). It reopens idling or waiting, the way you left it.
 - Plain commands for scripts and servers: `idle`, `games`, `whoami`, `stats`, `blacklist`, `whitelist`, `config`.
 - Statistics: time idled, cards dropped, games finished.

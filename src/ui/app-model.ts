@@ -14,6 +14,7 @@ import {
 import { EngineControl } from "../idle/control.ts";
 import { describeEvent } from "../idle/describe.ts";
 import { type EngineEvent, runEngine } from "../idle/engine.ts";
+import type { SkippedGame } from "../idle/skips.ts";
 import { isFatal, steamEngineDeps } from "../idle/steam-engine.ts";
 import { StatsTracker, type Totals } from "../stats/stats.ts";
 import type { BadgeGame } from "../steam/community/badges.ts";
@@ -59,6 +60,8 @@ export interface AppState {
   idling: IdlingNow | null;
   /** Games with drops from the last scan. */
   lastScan: BadgeGame[] | null;
+  /** Games the last scan left out, and why. */
+  skipped: SkippedGame[];
   dropsLeft: number | null;
   run: Totals;
   allTime: (Totals & { runs: number }) | null;
@@ -92,6 +95,7 @@ export class AppModel {
       settings,
       idling: null,
       lastScan: null,
+      skipped: [],
       dropsLeft: null,
       run: { idledMs: 0, cardsDropped: 0, gamesFinished: 0 },
       allTime: null,
@@ -203,6 +207,7 @@ export class AppModel {
         getSettings: () => this.#control.settings,
         log: (message) => this.log(message, "dim"),
         emit: (event) => this.#onEvent(event),
+        onSkipped: (skipped) => this.#set({ skipped }),
       }),
       stop.signal,
       this.#control,

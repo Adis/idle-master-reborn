@@ -8,7 +8,15 @@ import { idleCommand } from "../src/commands/idle.ts";
 import { configCommand, listCommand } from "../src/commands/settings.ts";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "../src/config/settings.ts";
 import { saveSession } from "../src/steam/session/store.ts";
-import { FakeClock, FakeSteamClient, fakeToken, STEAM_ID, testDeps } from "./helpers/fakes.ts";
+import {
+  FakeClock,
+  FakeSteamClient,
+  fakeToken,
+  isPrivateAppsUrl,
+  privateAppsResponse,
+  STEAM_ID,
+  testDeps,
+} from "./helpers/fakes.ts";
 
 const fixture = (name: string) => readFileSync(join(import.meta.dir, "fixtures", name), "utf8");
 const badges = fixture("synthetic-badges-p1.html").replace(
@@ -32,8 +40,12 @@ async function signedIn(overrides: Partial<Deps> = {}) {
   return deps;
 }
 
-const pages = (badgePage: string) => async (url: string) =>
-  new Response(url.includes("/gamecards/") ? gamecards : badgePage);
+const pages =
+  (badgePage: string, privateIds: number[] = []) =>
+  async (url: string) =>
+    isPrivateAppsUrl(url)
+      ? privateAppsResponse(privateIds)
+      : new Response(url.includes("/gamecards/") ? gamecards : badgePage);
 
 /** Strips the "[hh:mm:ss] " prefix. */
 const messages = (lines: string[]) => lines.map((l) => l.replace(/^\[\d\d:\d\d:\d\d\] /, ""));

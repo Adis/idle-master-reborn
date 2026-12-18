@@ -132,7 +132,10 @@ export class FakeSteamClient extends EventEmitter implements SteamClient {
       this.emit("loggedOn", {});
       this.emit("accountInfo", "Alice");
       if (this.renewedToken) this.emit("refreshToken", this.renewedToken);
-      this.emit("webSession", "sid", ["sessionid=sid", "steamLoginSecure=secret; Path=/"]);
+      this.emit("webSession", "sid", [
+        "sessionid=sid",
+        `steamLoginSecure=${STEAM_ID}%7C%7Cweb-token; Path=/`,
+      ]);
     });
   }
 
@@ -201,3 +204,10 @@ export class FakeClock {
     if (signal?.aborted) throw abortError();
   }
 }
+
+/** Answers Steam's private app list call: `{"response":{"private_apps":{"appids":[...]}}}`. */
+export function privateAppsResponse(appids: number[] = []): Response {
+  return Response.json({ response: appids.length > 0 ? { private_apps: { appids } } : {} });
+}
+
+export const isPrivateAppsUrl = (url: string) => url.includes("GetPrivateAppList");
