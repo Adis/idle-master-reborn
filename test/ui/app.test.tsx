@@ -18,6 +18,7 @@ import {
   STEAM_ID,
   testDeps,
 } from "../helpers/fakes.ts";
+import { resize } from "../helpers/terminal.ts";
 
 const fixture = (name: string) =>
   readFileSync(join(import.meta.dir, "..", "fixtures", name), "utf8");
@@ -279,5 +280,32 @@ describe("interface", () => {
     expect(frame()).not.toContain("line 99");
     ui.stdin.write("\u001b[F");
     await until(() => frame().includes("line 99"));
+  });
+
+  test("the banner stays at the top when the window has room", async () => {
+    const model = await AppModel.create(await testDeps());
+    for (let i = 0; i < 100; i++) model.log(`line ${i}`);
+    const ui = render(<App model={model} version="9.9.9" />);
+    const frame = () => plain(ui.lastFrame() ?? "");
+    resize(ui, 100, 30);
+    await until(() => frame().includes("Reborn 9.9.9"));
+    expect(frame().split("\n")[0]).toContain("___");
+    expect(frame()).toContain("line 99");
+
+    ui.stdin.write("\u001b[5~");
+    await until(() => frame().includes("scrolled back"));
+    expect(frame()).not.toContain("Reborn 9.9.9");
+    expect(frame()).toContain("___");
+    ui.stdin.write("\u001b[F");
+    await until(() => frame().includes("Reborn 9.9.9"));
+
+    resize(ui, 100, 20);
+    await until(() => !frame().includes("Reborn 9.9.9"));
+    expect(frame().split("\n")[0]).toBe("Idle Master");
+    expect(frame()).toContain("line 99");
+
+    resize(ui, 40, 30);
+    await until(() => frame().split("\n")[0] === "Idle Master");
+    expect(frame()).not.toContain("___");
   });
 });
