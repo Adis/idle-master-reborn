@@ -74,9 +74,9 @@ export interface EngineDeps {
   /** 0 ≤ n < 1. */
   random: () => number;
   backend: IdleBackend;
-  /** All badge games, without blacklisted ones. */
-  scan: () => Promise<BadgeGame[]>;
-  check: (appId: number) => Promise<GameCardStatus>;
+  /** All badge games, without blacklisted ones. The signal aborts page loads on a stop. */
+  scan: (signal: AbortSignal) => Promise<BadgeGame[]>;
+  check: (appId: number, signal: AbortSignal) => Promise<GameCardStatus>;
   emit: (event: EngineEvent) => void;
   /** Errors for which retrying makes no sense, such as a rejected session. */
   isFatal?: (error: unknown) => boolean;
@@ -141,7 +141,7 @@ class Engine {
         continue;
       }
 
-      const scanned = (await this.retrying(() => this.deps.scan())).filter(
+      const scanned = (await this.retrying(() => this.deps.scan(this.signal))).filter(
         (g) => g.cardsRemaining > 0,
       );
       const sorted = sortGames(scanned, this.settings.sort);
@@ -241,7 +241,7 @@ class Engine {
         this.play([]);
         return;
       }
-      const status = await this.retrying(() => this.deps.check(current.appId));
+      const status = await this.retrying(() => this.deps.check(current.appId, this.signal));
       current = { ...current, ...status };
       this.deps.emit({ type: "checked", game: current });
       this.noteDrops(current, status.cardsRemaining);
@@ -303,6 +303,7 @@ class Engine {
   private async idleFor(ms: number): Promise<WaitResult> {
     let left = ms;
     while (left > 0) {
+      this.throwIfStopped();
       if (this.control.paused) {
         this.deps.backend.setGames([]);
         this.deps.emit({ type: "user-paused" });
@@ -333,6 +334,8 @@ class Engine {
 
   /** Sleeps, but wakes early when the user pauses, skips or changes settings. */
   private async sleepUnlessWoken(ms: number): Promise<void> {
+    // A listener added after the stop would never fire, so check first.
+    this.throwIfStopped();
     const wake = new AbortController();
     const onStop = () => wake.abort();
     this.signal.addEventListener("abort", onStop, { once: true });
@@ -370,7 +373,10 @@ class Engine {
   private async retrying<T>(work: () => Promise<T>): Promise<T> {
     for (;;) {
       try {
+        this.throwIfStopped();
         const result = await work();
+        // Page loads that don't watch the signal can finish after a stop; drop their result.
+        this.throwIfStopped();
         this.retryWait = TIMINGS.retryMin;
         return result;
       } catch (error) {
@@ -385,6 +391,10 @@ class Engine {
         await this.deps.clock.sleep(waitMs, this.signal);
       }
     }
+  }
+
+  private throwIfStopped(): void {
+    if (this.signal.aborted) throw abortError();
   }
 
   private noteDrops(game: BadgeGame, remaining: number): void {

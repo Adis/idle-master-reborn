@@ -66,16 +66,19 @@ export function steamEngineDeps(
     clock: deps.clock,
     random: deps.random,
     backend,
-    scan: () =>
+    scan: (signal) =>
       web.run(() =>
         scanWithSkips(community, options.getSettings(), privateGames, {
           ...(options.onSkipped ? { onSkipped: options.onSkipped } : {}),
           ...(options.onGames ? { onGames: options.onGames } : {}),
           ...pageNews,
+          signal,
         }),
       ),
-    check: (appId) =>
-      web.run(() => checkGame(community, appId, { onAttemptFailed: pageNews.onAttemptFailed })),
+    check: (appId, signal) =>
+      web.run(() =>
+        checkGame(community, appId, { onAttemptFailed: pageNews.onAttemptFailed, signal }),
+      ),
     emit: options.emit,
     isFatal,
   };

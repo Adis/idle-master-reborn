@@ -299,3 +299,61 @@ describe("user controls", () => {
     expect(sim.playing).toEqual([]);
   });
 });
+
+describe("stopping", () => {
+  test("a stop while the badge pages load ends the run instead of idling", async () => {
+    const sim = new SimSteam([game(1, 0, 3), game(2, 0, 2)]);
+    let finishScan: () => void = () => {};
+    const slowScan = async () => {
+      await new Promise<void>((resolve) => {
+        finishScan = resolve;
+      });
+      return sim.scan();
+    };
+    const controller = new AbortController();
+    const events: EngineEvent[] = [];
+    const result = runEngine(
+      DEFAULT_SETTINGS,
+      {
+        clock: sim,
+        random: () => 0.5,
+        backend: sim,
+        scan: slowScan,
+        check: sim.check,
+        emit: (e) => events.push(e),
+      },
+      controller.signal,
+    );
+    await Bun.sleep(0);
+    controller.abort();
+    finishScan();
+    expect(await result).toBe("stopped");
+    expect(types(events)).toEqual(["stopped"]);
+    expect(sim.playing).toEqual([]);
+  });
+
+  test("a stop while a solo game's card page loads ends the run", async () => {
+    const sim = new SimSteam([game(1, 5, 3)]);
+    const controller = new AbortController();
+    const check = async (appId: number) => {
+      controller.abort();
+      return sim.check(appId);
+    };
+    const events: EngineEvent[] = [];
+    const result = runEngine(
+      DEFAULT_SETTINGS,
+      {
+        clock: sim,
+        random: () => 0.5,
+        backend: sim,
+        scan: sim.scan,
+        check,
+        emit: (e) => events.push(e),
+      },
+      controller.signal,
+    );
+    expect(await result).toBe("stopped");
+    expect(types(events).at(-1)).toBe("stopped");
+    expect(events.filter((e) => e.type === "idling")).toHaveLength(1);
+  });
+});
