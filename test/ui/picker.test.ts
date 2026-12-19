@@ -29,6 +29,7 @@ function state(change: Partial<AppState> = {}): AppState {
     run: { idledMs: 0, cardsDropped: 0, gamesFinished: 0 },
     allTime: null,
     log: [],
+    verbose: false,
     ...change,
   };
 }

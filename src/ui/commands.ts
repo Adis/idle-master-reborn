@@ -40,6 +40,7 @@ export const COMMANDS: readonly CommandSpec[] = [
     help: "Skip games marked private in Steam",
     values: ["on", "off"],
   },
+  { name: "verbose", help: "Full game lists in the log, or short ones again (v)" },
   { name: "games", help: "Games with drops left, from the last scan" },
   { name: "stats", help: "Time idled and cards dropped" },
   { name: "settings", help: "All settings and where they are kept" },
@@ -149,12 +150,14 @@ async function dispatch(app: AppModel, input: string): Promise<unknown> {
       return app.login();
     case "logout":
       return app.logout();
+    case "verbose":
+      return app.toggleVerbose();
     case "help":
       app.print([
         "",
         ...COMMANDS.map((c) => `  /${c.name}${c.args ? ` ${c.args}` : ""}`.padEnd(30) + c.help),
         "",
-        "  Keys when the input line is empty: p pause/resume, s skip, q quit.",
+        "  Keys when the input line is empty: p pause/resume, s skip, v verbose, q quit.",
         "",
       ]);
       return;
