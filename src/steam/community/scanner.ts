@@ -18,10 +18,21 @@ export interface ScanOptions {
   onPage?: (page: number, pageCount: number) => void;
   /** Called with each page's raw HTML, for saving test samples. */
   onHtml?: (name: string, html: string) => Promise<void>;
+  /** Called when a page load fails and will be tried again. */
+  onAttemptFailed?: (failure: AttemptFailure) => void;
   /** Attempts per page. */
   attempts?: number;
   /** Wait between failed attempts. */
   retryDelayMs?: number;
+}
+
+export interface AttemptFailure {
+  /** The page, such as "/badges/?p=2". */
+  path: string;
+  attempt: number;
+  attempts: number;
+  error: string;
+  retryInMs: number;
 }
 
 export class NotSignedInError extends Error {
@@ -58,7 +69,7 @@ export async function scanBadges(
 export async function checkGame(
   client: CommunityClient,
   appId: number,
-  options: Pick<ScanOptions, "attempts" | "retryDelayMs" | "onHtml"> = {},
+  options: Pick<ScanOptions, "attempts" | "retryDelayMs" | "onHtml" | "onAttemptFailed"> = {},
 ): Promise<GameCardStatus> {
   const html = await load(client, `/gamecards/${appId}/`, options);
   await options.onHtml?.(`gamecards-${appId}.html`, html);
@@ -68,7 +79,11 @@ export async function checkGame(
 async function load(
   client: CommunityClient,
   path: string,
-  { attempts = 3, retryDelayMs = 2000 }: Pick<ScanOptions, "attempts" | "retryDelayMs">,
+  {
+    attempts = 3,
+    retryDelayMs = 2000,
+    onAttemptFailed,
+  }: Pick<ScanOptions, "attempts" | "retryDelayMs" | "onAttemptFailed">,
 ): Promise<string> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -80,7 +95,16 @@ async function load(
     } catch (error) {
       if (error instanceof NotSignedInError) throw error;
       lastError = error;
-      if (attempt < attempts) await Bun.sleep(retryDelayMs);
+      if (attempt < attempts) {
+        onAttemptFailed?.({
+          path,
+          attempt,
+          attempts,
+          error: error instanceof Error ? error.message : String(error),
+          retryInMs: retryDelayMs,
+        });
+        await Bun.sleep(retryDelayMs);
+      }
     }
   }
   throw lastError;

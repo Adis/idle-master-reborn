@@ -12,7 +12,7 @@ import {
   saveSettings,
 } from "../config/settings.ts";
 import { EngineControl } from "../idle/control.ts";
-import { describeEvent } from "../idle/describe.ts";
+import { describeDetail, describeEvent } from "../idle/describe.ts";
 import { type EngineEvent, runEngine } from "../idle/engine.ts";
 import {
   describeAppIds,
@@ -52,6 +52,8 @@ export interface LogLine {
   text: string;
   /** The line in verbose mode, when it differs: full game lists in place of "and N more". */
   verbose?: string;
+  /** Shown only in verbose mode, such as each badge page as it loads. */
+  verboseOnly?: boolean;
   tone: Tone;
 }
 
@@ -157,14 +159,27 @@ export class AppModel {
     this.#set({ log: [...this.#state.log, ...lines] });
   }
 
+  /** Adds lines only verbose mode shows. The log file always gets them. */
+  detail(text: string): void {
+    this.deps.logFile(text);
+    const stamp = clockTime(this.deps.now());
+    const lines: LogLine[] = text.split("\n").map((line, i) => ({
+      id: this.#nextId++,
+      text: i === 0 ? `[${stamp}] ${line}` : line,
+      tone: "dim",
+      verboseOnly: true,
+    }));
+    this.#set({ log: [...this.#state.log, ...lines] });
+  }
+
   /** Switches the log between short and full game lists, and remembers it for next time. */
   async toggleVerbose(): Promise<void> {
     const verbose = !this.#state.verbose;
     this.#set({ verbose });
     this.log(
       verbose
-        ? "Verbose: full game lists. Press v to shorten them."
-        : "Short game lists. Press v for full ones.",
+        ? "Verbose on: full game lists and more detail. Press v to turn it off."
+        : "Verbose off. Press v for full game lists and more detail.",
       "dim",
     );
     const saved = await loadUiState(this.deps.paths.state);
@@ -243,8 +258,19 @@ export class AppModel {
       steamEngineDeps(this.deps, handle.session, {
         getSettings: () => this.#control.settings,
         log: (message) => this.log(message, "dim"),
+        detail: (message) => this.detail(message),
         emit: (event) => this.#onEvent(event),
-        onSkipped: (skipped) => this.#set({ skipped }),
+        onSkipped: (skipped) => {
+          this.#set({ skipped });
+          if (skipped.length > 0) {
+            this.detail(
+              [
+                "Left out of this scan:",
+                ...skipped.map((g) => `  ${g.name} (${g.appId}): ${g.reason}`),
+              ].join("\n"),
+            );
+          }
+        },
         onGames: (games) => {
           rememberGames(this.deps.paths.state, games).then(
             (knownGames) => this.#set({ knownGames }),
@@ -448,6 +474,8 @@ export class AppModel {
     const line = describeEvent(event);
     const full = describeEvent(event, { verbose: true }) ?? undefined;
     if (line !== null) this.log(line, toneOf(event), full);
+    const detail = describeDetail(event);
+    if (detail !== null) this.detail(detail);
   }
 
   async #fail(error: unknown): Promise<void> {

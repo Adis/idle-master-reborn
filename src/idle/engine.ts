@@ -39,6 +39,19 @@ export type EngineEvent =
       nextCheckMs: number | null;
     }
   | { type: "fast-cycle"; games: BadgeGame[] }
+  /** Why this round idles what it does. For verbose mode. */
+  | {
+      type: "chose";
+      mode: Exclude<IdleMode, "whitelist">;
+      how: "together" | "solo" | "fast";
+      /** The games picked, before the maxGames limit. */
+      picked: BadgeGame[];
+      /** Games with drops that wait for a later round. */
+      waiting: BadgeGame[];
+      maxGames: number;
+    }
+  /** A card page check while one game idles alone. For verbose mode. */
+  | { type: "checked"; game: BadgeGame }
   | { type: "drop"; game: BadgeGame; dropped: number }
   | { type: "game-done"; game: BadgeGame }
   /** Steam is busy elsewhere. */
@@ -153,15 +166,44 @@ class Engine {
     const under = games.filter((g) => g.hoursPlayed < TIMINGS.multiHours);
     const over = games.filter((g) => g.hoursPlayed >= TIMINGS.multiHours);
 
+    const chose = (how: "together" | "solo" | "fast", picked: BadgeGame[]) => {
+      const ids = new Set(
+        picked.slice(0, how === "solo" ? 1 : this.settings.maxGames).map((g) => g.appId),
+      );
+      this.deps.emit({
+        type: "chose",
+        mode,
+        how,
+        picked,
+        waiting: games.filter((g) => !ids.has(g.appId)),
+        maxGames: this.settings.maxGames,
+      });
+    };
     switch (mode) {
       case "solo":
+        chose("solo", [first]);
         return this.solo(first);
       case "default":
-        return under.length >= 2 ? this.together(under) : this.solo(first);
+        if (under.length >= 2) {
+          chose("together", under);
+          return this.together(under);
+        }
+        chose("solo", [first]);
+        return this.solo(first);
       case "one-then-many":
-        return over[0] ? this.solo(over[0]) : this.together(games);
+        if (over[0]) {
+          chose("solo", [over[0]]);
+          return this.solo(over[0]);
+        }
+        chose("together", games);
+        return this.together(games);
       case "fast":
-        return games.length >= 2 ? this.fast(games) : this.solo(first);
+        if (games.length >= 2) {
+          chose("fast", games);
+          return this.fast(games);
+        }
+        chose("solo", [first]);
+        return this.solo(first);
     }
   }
 
@@ -201,6 +243,7 @@ class Engine {
       }
       const status = await this.retrying(() => this.deps.check(current.appId));
       current = { ...current, ...status };
+      this.deps.emit({ type: "checked", game: current });
       this.noteDrops(current, status.cardsRemaining);
       if (status.cardsRemaining === 0) break;
     }

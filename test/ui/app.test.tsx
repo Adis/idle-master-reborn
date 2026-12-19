@@ -370,4 +370,24 @@ describe("interface", () => {
     await model.quit();
     expect((await AppModel.create(deps)).getState().verbose).toBe(false);
   });
+
+  test("verbose mode shows badge pages, scanned games and why games were picked", async () => {
+    const client = new FakeSteamClient();
+    const deps = await signedIn({ createSteamClient: () => client });
+    const model = await AppModel.create(deps);
+    const ui = render(<App model={model} />);
+    resize(ui, 140, 60);
+    void model.start();
+    const frame = () => plain(ui.lastFrame() ?? "");
+    await until(() => frame().includes("Idling Dota 2"));
+    expect(frame()).not.toContain("Reading badge page");
+    expect(model.getState().log.some((l) => l.text.includes("Reading badge page 1"))).toBe(true);
+
+    ui.stdin.write("v");
+    await until(() => frame().includes("Reading badge page 1"));
+    expect(frame()).toContain("Games with drops, in idle order:");
+    expect(frame()).toContain("Dota 2 (570):");
+    expect(frame()).toMatch(/idles alone|idle together/);
+    await model.quit();
+  });
 });

@@ -49,7 +49,14 @@ Run `idle-master` with no command in a terminal. It takes over the whole termina
 - Type `/` to see the commands, and press Tab to complete them: `/start`, `/pause`, `/resume`, `/skip`, `/mode <mode>`, `/sort <order>`, `/max <n>`, `/blacklist`, `/whitelist`, `/private on|off`, `/verbose`, `/games`, `/stats`, `/settings`, `/login`, `/logout`, `/help`, `/quit`.
 - `/blacklist` or `/whitelist` on its own opens a picker with every game seen in a scan: arrow keys move, Space ticks a game, typing filters by name, Enter saves and Esc cancels. Private games that are already skipped are shown greyed out. In the whitelist picker you can also type an app ID that isn't listed. `/blacklist add Dota 2` works with names too, and Tab completes them.
 - When the input line is empty, `p` pauses or resumes, `s` skips the current game, `v` switches verbose mode, and `q` quits.
-- Verbose mode lists every game in lines like "Idling 30 games together: …" instead of the first three and "and 27 more". It changes the lines already in the log too, and is remembered the next time you open `idle-master`. The log file always has the full lists.
+- Verbose mode shows more in the log:
+  - every game in lines like "Idling 30 games together: …", instead of the first three and "and 27 more";
+  - each badge page as it loads, every game the scan found with its drops left and hours played, and the games it left out and why (private or blacklisted);
+  - why the idle mode picked the games it idles, for example which play together until 2 hours;
+  - the result of every drop check, even when nothing dropped;
+  - each failed page load and its reason, not only the final failure.
+
+  Switching it changes what is already in the log too, and it is remembered the next time you open `idle-master`. The log file always gets all of it.
 - Quitting (`q`, `/quit` or Ctrl+C) always asks first: press `y` or `q` to quit (so `qq` quits quickly), or `n` or Esc to stay. Then it tells Steam you stopped playing.
 - `/login` signs in with a QR code. To sign in with a password, use `idle-master login --password` outside the interface.
 

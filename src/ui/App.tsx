@@ -155,11 +155,13 @@ export function App({ model, now = Date.now, version }: AppProps) {
   const logView = useMemo(
     () =>
       state.log.flatMap((line) =>
-        wrapHanging((state.verbose && line.verbose) || line.text, columns).map((text, i) => ({
-          key: `${line.id}.${i}`,
-          text,
-          tone: line.tone,
-        })),
+        line.verboseOnly && !state.verbose
+          ? []
+          : wrapHanging((state.verbose && line.verbose) || line.text, columns).map((text, i) => ({
+              key: `${line.id}.${i}`,
+              text,
+              tone: line.tone,
+            })),
       ),
     [state.log, state.verbose, columns],
   );

@@ -79,3 +79,16 @@ test("checks one game's card page", async () => {
   expect(await checkGame(c, 570, fast)).toEqual({ cardsRemaining: 2, hoursPlayed: 3.7 });
   expect(urls[0]).toBe(`https://steamcommunity.com/profiles/${STEAM_ID}/gamecards/570/?l=english`);
 });
+
+test("reports each failed attempt that will be tried again", async () => {
+  let calls = 0;
+  const { client: c } = client(() =>
+    ++calls < 3 ? new Response("", { status: 502 }) : new Response(last),
+  );
+  const failures: string[] = [];
+  await scanBadges(c, {
+    ...fast,
+    onAttemptFailed: (f) => failures.push(`${f.path} ${f.attempt}/${f.attempts}`),
+  });
+  expect(failures).toEqual(["/badges/?p=1 1/3", "/badges/?p=1 2/3"]);
+});

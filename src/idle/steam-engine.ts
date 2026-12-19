@@ -2,7 +2,7 @@ import type { Deps } from "../commands/deps.ts";
 import type { OpenSession } from "../commands/steam-session.ts";
 import type { Settings } from "../config/settings.ts";
 import type { BadgeGame } from "../steam/community/badges.ts";
-import { checkGame, NotSignedInError } from "../steam/community/scanner.ts";
+import { type AttemptFailure, checkGame, NotSignedInError } from "../steam/community/scanner.ts";
 import { SessionRejectedError } from "../steam/session/connection.ts";
 import type { EngineDeps, EngineEvent } from "./engine.ts";
 import { PrivateGames, type SkippedGame, scanWithSkips } from "./skips.ts";
@@ -19,6 +19,8 @@ export interface SteamEngineOptions {
   emit: (event: EngineEvent) => void;
   /** For connection news that isn't an engine event. */
   log: (message: string) => void;
+  /** For lines only verbose mode shows: page loads and failed attempts. */
+  detail?: (message: string) => void;
   /** Games each scan left out, and why. */
   onSkipped?: (games: SkippedGame[]) => void;
   /** Every game with cards each scan found, skipped ones included. */
@@ -32,6 +34,19 @@ export function steamEngineDeps(
   options: SteamEngineOptions,
 ): EngineDeps {
   const { client, community, reconnect } = session;
+  const detail = options.detail ?? (() => {});
+  const pageNews = {
+    onPage: (page: number, pageCount: number) =>
+      detail(
+        pageCount > 1 && page > 1
+          ? `Reading badge page ${page} of ${pageCount}…`
+          : "Reading badge page 1…",
+      ),
+    onAttemptFailed: (failure: AttemptFailure) =>
+      detail(
+        `Could not load ${pageName(failure.path)} (attempt ${failure.attempt} of ${failure.attempts}): ${failure.error}. Trying again in ${Math.round(failure.retryInMs / 1000)} s.`,
+      ),
+  };
   const web = new WebSessionKeeper(client, community, deps.clock);
   const privateGames = new PrivateGames(community, options.log);
   const backend = new SteamIdleBackend(client, {
@@ -56,10 +71,21 @@ export function steamEngineDeps(
         scanWithSkips(community, options.getSettings(), privateGames, {
           ...(options.onSkipped ? { onSkipped: options.onSkipped } : {}),
           ...(options.onGames ? { onGames: options.onGames } : {}),
+          ...pageNews,
         }),
       ),
-    check: (appId) => web.run(() => checkGame(community, appId)),
+    check: (appId) =>
+      web.run(() => checkGame(community, appId, { onAttemptFailed: pageNews.onAttemptFailed })),
     emit: options.emit,
     isFatal,
   };
+}
+
+/** "badge page 2" or "the card page of app 570", for a profile path. */
+function pageName(path: string): string {
+  const badges = /^\/badges\/\?p=(\d+)/.exec(path);
+  if (badges) return `badge page ${badges[1]}`;
+  const cards = /^\/gamecards\/(\d+)/.exec(path);
+  if (cards) return `the card page of app ${cards[1]}`;
+  return path;
 }
