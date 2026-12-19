@@ -2,7 +2,11 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.0.0] - 2026.12.19.
+## [1.0.1] - 2026-12-19
+
+No changes to the program since 1.0.0. This release brings the changelog up to date.
+
+## [1.0.0] - 2026-12-18
 
 The first public release.
 
