@@ -1,7 +1,7 @@
 import { Box, Text, useApp, useInput, useWindowSize } from "ink";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { formatDuration } from "../stats/stats.ts";
-import type { AppModel, AppState, LogLine, Tone } from "./app-model.ts";
+import type { AppModel, AppState, Tone } from "./app-model.ts";
 import { banner, bannerFits } from "./banner.ts";
 import { type CompletionContext, complete, runCommand, suggestions } from "./commands.ts";
 import {
@@ -11,6 +11,7 @@ import {
   pickerKey,
   visibleItems,
 } from "./picker.ts";
+import { rowCount, wrapHanging } from "./wrap.ts";
 
 const TONE_COLOR: Record<Tone, string | undefined> = {
   normal: undefined,
@@ -56,6 +57,12 @@ export function App({ model, now = Date.now, version }: AppProps) {
   // How many lines the log is scrolled back from the newest; 0 follows new lines.
   const [scroll, setScroll] = useState(0);
   const { rows, columns } = useWindowSize();
+  // The countdown ticks every second. The whole frame redraws, so the status box height stays right.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const quittingRef = useRef(false);
   const quit = async () => {
@@ -128,18 +135,37 @@ export function App({ model, now = Date.now, version }: AppProps) {
     if (char && !key.ctrl && !key.meta) setInput(input + char);
   });
 
-  const matches = suggestions(input, completionContext(state));
-  const helpLines =
-    confirmQuit || quitting !== "no" || picker ? 0 : Math.max(1, Math.min(matches.length, 8));
+  const matches = suggestions(input, completionContext(state)).slice(0, 8);
+  const status = statusLines(state, now(), columns - 4);
+  const prompt = promptText({ quitting, confirmQuit, picker, input, busy, matches });
+  // Everything below the log wraps, so measure it: status box (borders and padding) and prompt.
+  const statusRows = 2 + status.headline.length + status.details.length;
+  const promptRows = prompt.reduce(
+    (sum, line) =>
+      sum + (line === KEY_HINTS ? wrapHanging(line, columns).length : rowCount(line, columns)),
+    0,
+  );
   // The banner stays at the top when the window has room for it.
   const header = version !== undefined && bannerFits(columns, rows) ? banner(version) : null;
-  // Banner or title, status box (4), input line, help or suggestions.
-  const logRows = Math.max(1, rows - (header?.length ?? 1) - 4 - 1 - helpLines);
-  const maxScroll = Math.max(0, state.log.length - logRows);
+  // Banner or title, the log, then status and prompt.
+  const logRows = Math.max(1, rows - (header?.length ?? 1) - statusRows - promptRows);
+  // Log lines wrap too; scrolling counts screen rows, so the newest row stays at the bottom.
+  const logView = useMemo(
+    () =>
+      state.log.flatMap((line) =>
+        wrapHanging(line.text, columns).map((text, i) => ({
+          key: `${line.id}.${i}`,
+          text,
+          tone: line.tone,
+        })),
+      ),
+    [state.log, columns],
+  );
+  const maxScroll = Math.max(0, logView.length - logRows);
   const offset = Math.min(scroll, maxScroll);
-  const shown = state.log.slice(
-    Math.max(0, state.log.length - logRows - offset),
-    state.log.length - offset,
+  const shown = logView.slice(
+    Math.max(0, logView.length - logRows - offset),
+    logView.length - offset,
   );
 
   return (
@@ -155,45 +181,45 @@ export function App({ model, now = Date.now, version }: AppProps) {
         <PickerView picker={picker} rows={logRows} />
       ) : (
         <Box flexDirection="column" height={logRows} overflow="hidden">
-          {shown.map((line) => (
-            <LogRow key={line.id} line={line} />
+          {shown.map((row) => (
+            <LogRow key={row.key} text={row.text} tone={row.tone} />
           ))}
         </Box>
       )}
-      <StatusBox state={state} now={now} />
+      <StatusBox headline={status.headline} details={status.details} color={status.color} />
       {quitting === "done" ? null : quitting === "stopping" ? (
         <Text color="gray">Stopping and telling Steam…</Text>
       ) : confirmQuit ? (
         <Text>
-          <Text color="yellow">Quit?</Text> Idling stops and Steam is told you stopped.{" "}
+          <Text color="yellow">{QUIT_PROMPT[0]}</Text> Idling stops and Steam is told you stopped.{" "}
           <Text bold>y</Text> or <Text bold>q</Text> to quit, <Text bold>n</Text> to stay
         </Text>
       ) : picker ? (
-        <Text wrap="truncate-end">
+        <Text>
           <Text color="cyan">{"filter: "}</Text>
           {picker.filter}
           <Text inverse> </Text>
         </Text>
       ) : (
         <Box flexDirection="column">
-          <Text wrap="truncate-end">
+          <Text>
             <Text color="cyan">{"> "}</Text>
             {input}
             <Text inverse> </Text>
-            {busy ? <Text color="gray"> working…</Text> : null}
+            {busy ? <Text color="gray">{BUSY}</Text> : null}
           </Text>
-          {matches.length > 0 ? (
-            matches.slice(0, 8).map((m) => (
-              <Text key={m} color="gray" wrap="truncate-end">
-                {"  "}
-                {m}
-              </Text>
-            ))
-          ) : (
-            <Text color="gray" wrap="truncate-end">
-              {"  "}p pause · s skip · q quit · / commands · PgUp/PgDn scroll
-            </Text>
-          )}
+          {matches.length > 0
+            ? matches.map((m) => (
+                <Text key={m} color="gray">
+                  {"  "}
+                  {m}
+                </Text>
+              ))
+            : wrapHanging(KEY_HINTS, columns).map((row) => (
+                <Text key={row} color="gray" wrap="truncate-end">
+                  {row}
+                </Text>
+              ))}
         </Box>
       )}
     </Box>
@@ -225,6 +251,33 @@ function Header({ lines, scrolled }: { lines: string[]; scrolled: number }) {
       )}
     </Box>
   );
+}
+
+const QUIT_PROMPT = [
+  "Quit?",
+  " Idling stops and Steam is told you stopped. y or q to quit, n to stay",
+];
+const BUSY = " working…";
+const KEY_HINTS = "  p pause · s skip · q quit · / commands · PgUp/PgDn scroll";
+
+/** The plain text of the lines under the status box, to measure how many rows they wrap to. */
+function promptText(view: {
+  quitting: "no" | "stopping" | "done";
+  confirmQuit: boolean;
+  picker: PickerState | null;
+  input: string;
+  busy: boolean;
+  matches: string[];
+}): string[] {
+  if (view.quitting === "done") return [];
+  if (view.quitting === "stopping") return ["Stopping and telling Steam…"];
+  if (view.confirmQuit) return [QUIT_PROMPT.join("")];
+  if (view.picker) return [`filter: ${view.picker.filter} `];
+  const inputLine = `> ${view.input} ${view.busy ? BUSY : ""}`;
+  return [
+    inputLine,
+    ...(view.matches.length > 0 ? view.matches.map((m) => `  ${m}`) : [KEY_HINTS]),
+  ];
 }
 
 function completionContext(state: AppState): CompletionContext {
@@ -302,26 +355,47 @@ function PickerRow(props: {
   );
 }
 
-function LogRow({ line }: { line: LogLine }) {
-  const color = TONE_COLOR[line.tone];
+/** One screen row of the log, already wrapped to the window. */
+function LogRow({ text, tone }: { text: string; tone: Tone }) {
+  const color = TONE_COLOR[tone];
   return color ? (
     <Text color={color} wrap="truncate-end">
-      {line.text}
+      {text}
     </Text>
   ) : (
-    <Text wrap="truncate-end">{line.text}</Text>
+    <Text wrap="truncate-end">{text}</Text>
   );
 }
 
-/** The live box: what is idling, the countdown, and progress. */
-export function StatusBox({ state, now }: { state: AppState; now: () => number }) {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, []);
+/** The live box: what is idling, the countdown, and progress, wrapped to the box. */
+function StatusBox(props: { headline: string[]; details: string[]; color: string }) {
+  const { headline, details, color } = props;
+  return (
+    <Box borderStyle="round" borderColor={color} flexDirection="column" paddingX={1}>
+      {headline.map((row, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: rows of one wrapped line
+        <Text key={i} wrap="truncate-end">
+          {i === 0 ? <Text color={color}>{row.slice(0, 2)}</Text> : null}
+          {i === 0 ? row.slice(2) : row}
+        </Text>
+      ))}
+      {details.map((row, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: rows of one wrapped line
+        <Text key={`d${i}`} color="gray" wrap="truncate-end">
+          {row}
+        </Text>
+      ))}
+    </Box>
+  );
+}
 
-  const { headline, color } = headlineFor(state, now());
+/** What the status box says. */
+function statusLines(
+  state: AppState,
+  now: number,
+  width: number,
+): { headline: string[]; details: string[]; color: string } {
+  const { headline, color } = headlineFor(state, now);
   const progress = [
     state.dropsLeft !== null && state.lastScan
       ? `${state.dropsLeft} drop${state.dropsLeft === 1 ? "" : "s"} left in ${state.lastScan.length} game${state.lastScan.length === 1 ? "" : "s"}`
@@ -330,18 +404,12 @@ export function StatusBox({ state, now }: { state: AppState; now: () => number }
   ]
     .filter(Boolean)
     .join(" · ");
-
-  return (
-    <Box borderStyle="round" borderColor={color} flexDirection="column" paddingX={1}>
-      <Text>
-        <Text color={color}>● </Text>
-        {headline}
-      </Text>
-      <Text color="gray">
-        {state.account ? `${state.account} · ` : ""}mode {state.settings.mode} · {progress}
-      </Text>
-    </Box>
-  );
+  const details = `${state.account ? `${state.account} · ` : ""}mode ${state.settings.mode} · ${progress}`;
+  return {
+    headline: wrapHanging(`● ${headline}`, width),
+    details: wrapHanging(details, width, 0),
+    color,
+  };
 }
 
 function headlineFor(state: AppState, now: number): { headline: string; color: string } {

@@ -282,6 +282,31 @@ describe("interface", () => {
     await until(() => frame().includes("line 99"));
   });
 
+  test("long lines wrap instead of being cut, and the newest line stays at the bottom", async () => {
+    const model = await AppModel.create(await testDeps());
+    for (let i = 0; i < 50; i++) model.log(`line ${i}`);
+    const long = Array.from({ length: 30 }, (_, i) => `Game number ${i}`).join(", ");
+    model.log(`Idling 30 games together: ${long}.`);
+    model.log("the newest line");
+    const ui = render(<App model={model} />);
+    const frame = () => plain(ui.lastFrame() ?? "");
+    resize(ui, 40, 40);
+    // The status box border is as wide as the window.
+    await until(() => frame().includes("╭") && !frame().includes("─".repeat(41)));
+    const rows = frame().split("\n");
+    for (const row of rows) expect(row.length).toBeLessThanOrEqual(40);
+    const log = rows.join(" ").replace(/ +/g, " ");
+    for (let i = 0; i < 30; i++) expect(log).toContain(`Game number ${i},`.replace("29,", "29."));
+    expect(rows.findIndex((row) => row.includes("the newest line"))).toBe(
+      rows.findIndex((row) => row.startsWith("╭")) - 1,
+    );
+    expect(frame()).toContain("/ commands");
+
+    ui.stdin.write("\u001b[5~");
+    await until(() => frame().includes("scrolled back"));
+    expect(frame()).not.toContain("the newest line");
+  });
+
   test("the banner stays at the top when the window has room", async () => {
     const model = await AppModel.create(await testDeps());
     for (let i = 0; i < 100; i++) model.log(`line ${i}`);
