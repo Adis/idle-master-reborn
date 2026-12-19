@@ -123,6 +123,7 @@ export function App({ model, now = Date.now }: AppProps) {
       if (char === "q") return setConfirmQuit(true);
       if (char === "p") return model.togglePause();
       if (char === "s") return model.skip();
+      if (char === "v") return void model.toggleVerbose();
       if (!char.startsWith("/")) return;
     }
     if (key.return) return void submit(input);
@@ -134,12 +135,13 @@ export function App({ model, now = Date.now }: AppProps) {
 
   const matches = suggestions(input, completionContext(state)).slice(0, 8);
   const status = statusLines(state, now(), columns - 4);
-  const prompt = promptText({ quitting, confirmQuit, picker, input, busy, matches });
+  const hints = keyHints(state.verbose);
+  const prompt = promptText({ quitting, confirmQuit, picker, input, busy, matches, hints });
   // Everything below the log wraps, so measure it: status box (borders and padding) and prompt.
   const statusRows = 2 + status.headline.length + status.details.length;
   const promptRows = prompt.reduce(
     (sum, line) =>
-      sum + (line === KEY_HINTS ? wrapHanging(line, columns).length : rowCount(line, columns)),
+      sum + (line === hints ? wrapHanging(line, columns).length : rowCount(line, columns)),
     0,
   );
   // Title, the log, then status and prompt.
@@ -148,13 +150,13 @@ export function App({ model, now = Date.now }: AppProps) {
   const logView = useMemo(
     () =>
       state.log.flatMap((line) =>
-        wrapHanging(line.text, columns).map((text, i) => ({
+        wrapHanging((state.verbose && line.verbose) || line.text, columns).map((text, i) => ({
           key: `${line.id}.${i}`,
           text,
           tone: line.tone,
         })),
       ),
-    [state.log, columns],
+    [state.log, state.verbose, columns],
   );
   const maxScroll = Math.max(0, logView.length - logRows);
   const offset = Math.min(scroll, maxScroll);
@@ -206,7 +208,7 @@ export function App({ model, now = Date.now }: AppProps) {
                   {m}
                 </Text>
               ))
-            : wrapHanging(KEY_HINTS, columns).map((row) => (
+            : wrapHanging(hints, columns).map((row) => (
                 <Text key={row} color="gray" wrap="truncate-end">
                   {row}
                 </Text>
@@ -222,7 +224,10 @@ const QUIT_PROMPT = [
   " Idling stops and Steam is told you stopped. y or q to quit, n to stay",
 ];
 const BUSY = " working…";
-const KEY_HINTS = "  p pause · s skip · q quit · / commands · PgUp/PgDn scroll";
+function keyHints(verbose: boolean): string {
+  const v = verbose ? "v verbose (on)" : "v verbose";
+  return `  p pause · s skip · ${v} · q quit · / commands · PgUp/PgDn scroll`;
+}
 
 /** The plain text of the lines under the status box, to measure how many rows they wrap to. */
 function promptText(view: {
@@ -232,6 +237,7 @@ function promptText(view: {
   input: string;
   busy: boolean;
   matches: string[];
+  hints: string;
 }): string[] {
   if (view.quitting === "done") return [];
   if (view.quitting === "stopping") return ["Stopping and telling Steam…"];
@@ -240,7 +246,7 @@ function promptText(view: {
   const inputLine = `> ${view.input} ${view.busy ? BUSY : ""}`;
   return [
     inputLine,
-    ...(view.matches.length > 0 ? view.matches.map((m) => `  ${m}`) : [KEY_HINTS]),
+    ...(view.matches.length > 0 ? view.matches.map((m) => `  ${m}`) : [view.hints]),
   ];
 }
 

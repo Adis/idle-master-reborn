@@ -1,8 +1,14 @@
 import type { BadgeGame } from "../steam/community/badges.ts";
 import type { EngineEvent } from "./engine.ts";
 
+export interface DescribeOptions {
+  /** List every game instead of the first three and "and N more". */
+  verbose?: boolean;
+}
+
 /** One log line for an event, or null for events that are not logged. */
-export function describeEvent(event: EngineEvent): string | null {
+export function describeEvent(event: EngineEvent, options: DescribeOptions = {}): string | null {
+  const names = (games: BadgeGame[]) => gameNames(games, options.verbose ? games.length : 3);
   switch (event.type) {
     case "scanned": {
       const drops = event.games.reduce((sum, g) => sum + g.cardsRemaining, 0);
@@ -51,7 +57,7 @@ export function describeEvent(event: EngineEvent): string | null {
   }
 }
 
-function names(games: BadgeGame[], shown = 3): string {
+function gameNames(games: BadgeGame[], shown: number): string {
   const list = games
     .slice(0, shown)
     .map((g) => g.name)

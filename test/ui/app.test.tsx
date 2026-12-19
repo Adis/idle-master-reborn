@@ -306,4 +306,34 @@ describe("interface", () => {
     await until(() => frame().includes("scrolled back"));
     expect(frame()).not.toContain("the newest line");
   });
+
+  test("v switches to full game lists, for old lines too, and it is remembered", async () => {
+    const deps = await testDeps();
+    const model = await AppModel.create(deps);
+    model.log(
+      "Idling 5 games together: A, B, C and 2 more.",
+      "normal",
+      "Idling 5 games together: A, B, C, D, E.",
+    );
+    const ui = render(<App model={model} />);
+    const frame = () => plain(ui.lastFrame() ?? "");
+    await until(() => frame().includes("and 2 more"));
+    expect(frame()).toContain("v verbose ·");
+
+    ui.stdin.write("v");
+    await until(() => frame().includes("A, B, C, D, E."));
+    expect(frame()).not.toContain("and 2 more");
+    expect(frame()).toContain("v verbose (on)");
+    await until(() =>
+      readFileSync(join(deps.paths.state, "interface.json"), "utf8").includes('"verbose": true'),
+    );
+    expect((await AppModel.create(deps)).getState().verbose).toBe(true);
+
+    for (const ch of "/verbose") ui.stdin.write(ch);
+    await until(() => frame().includes("> /verbose"));
+    ui.stdin.write("\r");
+    await until(() => frame().includes("and 2 more"));
+    await model.quit();
+    expect((await AppModel.create(deps)).getState().verbose).toBe(false);
+  });
 });

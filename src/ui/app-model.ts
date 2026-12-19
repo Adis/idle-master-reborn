@@ -50,6 +50,8 @@ export type Tone = "normal" | "good" | "warn" | "error" | "dim" | "accent";
 export interface LogLine {
   id: number;
   text: string;
+  /** The line in verbose mode, when it differs: full game lists in place of "and N more". */
+  verbose?: string;
   tone: Tone;
 }
 
@@ -75,6 +77,8 @@ export interface AppState {
   run: Totals;
   allTime: (Totals & { runs: number }) | null;
   log: LogLine[];
+  /** Whether the log shows full game lists. Remembered between runs. */
+  verbose: boolean;
 }
 
 const RUNNING: readonly Phase[] = ["scanning", "idling", "paused", "busy-elsewhere"];
@@ -110,12 +114,16 @@ export class AppModel {
       run: { idledMs: 0, cardsDropped: 0, gamesFinished: 0 },
       allTime: null,
       log: [],
+      verbose: false,
     };
   }
 
   static async create(deps: Deps): Promise<AppModel> {
     const model = new AppModel(deps, await loadSettings(deps.paths.config));
-    model.#set({ knownGames: await loadKnownGames(deps.paths.state) });
+    model.#set({
+      knownGames: await loadKnownGames(deps.paths.state),
+      verbose: (await loadUiState(deps.paths.state)).verbose,
+    });
     return model;
   }
 
@@ -135,15 +143,32 @@ export class AppModel {
     return RUNNING.includes(this.#state.phase);
   }
 
-  log(text: string, tone: Tone = "normal"): void {
-    this.deps.logFile(text);
+  /** Adds a line to the log. `verbose` is a longer one-line version for verbose mode. */
+  log(text: string, tone: Tone = "normal", verbose?: string): void {
+    this.deps.logFile(verbose ?? text);
     const stamp = clockTime(this.deps.now());
-    const lines = text.split("\n").map((line, i) => ({
+    const lines: LogLine[] = text.split("\n").map((line, i) => ({
       id: this.#nextId++,
       text: i === 0 ? `[${stamp}] ${line}` : line,
       tone,
     }));
+    const [first] = lines;
+    if (first && verbose !== undefined && verbose !== text) first.verbose = `[${stamp}] ${verbose}`;
     this.#set({ log: [...this.#state.log, ...lines] });
+  }
+
+  /** Switches the log between short and full game lists, and remembers it for next time. */
+  async toggleVerbose(): Promise<void> {
+    const verbose = !this.#state.verbose;
+    this.#set({ verbose });
+    this.log(
+      verbose
+        ? "Verbose: full game lists. Press v to shorten them."
+        : "Short game lists. Press v for full ones.",
+      "dim",
+    );
+    const saved = await loadUiState(this.deps.paths.state);
+    await saveUiState(this.deps.paths.state, { ...saved, verbose }).catch(() => {});
   }
 
   /** Lines without a timestamp, such as tables and help. */
@@ -363,7 +388,9 @@ export class AppModel {
     this.#login?.abort();
     // Paused counts as not idling: the next open waits for /start.
     const idling = this.running && !this.#control.paused;
-    await saveUiState(this.deps.paths.state, { idling }).catch(() => {});
+    await saveUiState(this.deps.paths.state, { idling, verbose: this.#state.verbose }).catch(
+      () => {},
+    );
     const wasConnected = this.#handle !== null;
     await this.#signOff();
     await this.#stats?.flush();
@@ -419,7 +446,8 @@ export class AppModel {
     }
     if (this.#stats) this.#set({ run: { ...this.#stats.run }, allTime: this.#stats.allTime });
     const line = describeEvent(event);
-    if (line !== null) this.log(line, toneOf(event));
+    const full = describeEvent(event, { verbose: true }) ?? undefined;
+    if (line !== null) this.log(line, toneOf(event), full);
   }
 
   async #fail(error: unknown): Promise<void> {
@@ -449,14 +477,16 @@ export const UI_STATE_FILE = "interface.json";
 export interface UiState {
   /** Whether it was idling when it quit, so the next open idles again. */
   idling: boolean;
+  /** Whether the log shows full game lists. */
+  verbose: boolean;
 }
 
 export async function loadUiState(stateDir: string): Promise<UiState> {
   try {
     const data = JSON.parse(await readFile(join(stateDir, UI_STATE_FILE), "utf8"));
-    return { idling: data?.idling === true };
+    return { idling: data?.idling === true, verbose: data?.verbose === true };
   } catch {
-    return { idling: false };
+    return { idling: false, verbose: false };
   }
 }
 
