@@ -18,6 +18,7 @@ import {
   STEAM_ID,
   testDeps,
 } from "../helpers/fakes.ts";
+import { resize } from "../helpers/terminal.ts";
 
 const fixture = (name: string) =>
   readFileSync(join(import.meta.dir, "..", "fixtures", name), "utf8");
@@ -55,13 +56,6 @@ const until = async (check: () => boolean, ms = 2000) => {
 };
 
 const plain = (text: string) => stripVTControlCharacters(text);
-
-/** Sets the fake terminal's size and tells Ink it changed. */
-function resize(ui: ReturnType<typeof render>, columns: number, rows: number) {
-  Object.defineProperty(ui.stdout, "columns", { value: columns, configurable: true });
-  Object.defineProperty(ui.stdout, "rows", { value: rows, configurable: true });
-  ui.stdout.emit("resize");
-}
 
 afterEach(() => cleanup());
 
