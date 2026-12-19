@@ -71,12 +71,13 @@ export class CommunityClient {
    * Loads a page under the profile, such as `/badges/?p=2`. Always asks for English so
    * the text and number formats the parsers expect don't depend on the account's language.
    */
-  async getProfilePage(path: string): Promise<string> {
+  async getProfilePage(path: string, signal?: AbortSignal): Promise<string> {
     const url = new URL(`${this.profileUrl}${path}`);
     url.searchParams.set("l", "english");
     const response = await this.fetcher(url.toString(), {
       headers: { Cookie: this.#cookie },
       redirect: "follow",
+      ...(signal ? { signal } : {}),
     });
     if (!response.ok) {
       throw new Error(`steamcommunity.com answered ${response.status} for ${path}`);

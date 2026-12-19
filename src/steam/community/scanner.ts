@@ -1,3 +1,4 @@
+import { systemClock } from "../../idle/clock.ts";
 import {
   type BadgeGame,
   type GameCardStatus,
@@ -20,6 +21,8 @@ export interface ScanOptions {
   onHtml?: (name: string, html: string) => Promise<void>;
   /** Called when a page load fails and will be tried again. */
   onAttemptFailed?: (failure: AttemptFailure) => void;
+  /** Aborts page loads and the waits between attempts, such as when the user quits. */
+  signal?: AbortSignal;
   /** Attempts per page. */
   attempts?: number;
   /** Wait between failed attempts. */
@@ -69,7 +72,10 @@ export async function scanBadges(
 export async function checkGame(
   client: CommunityClient,
   appId: number,
-  options: Pick<ScanOptions, "attempts" | "retryDelayMs" | "onHtml" | "onAttemptFailed"> = {},
+  options: Pick<
+    ScanOptions,
+    "attempts" | "retryDelayMs" | "onHtml" | "onAttemptFailed" | "signal"
+  > = {},
 ): Promise<GameCardStatus> {
   const html = await load(client, `/gamecards/${appId}/`, options);
   await options.onHtml?.(`gamecards-${appId}.html`, html);
@@ -83,17 +89,19 @@ async function load(
     attempts = 3,
     retryDelayMs = 2000,
     onAttemptFailed,
-  }: Pick<ScanOptions, "attempts" | "retryDelayMs" | "onAttemptFailed">,
+    signal,
+  }: Pick<ScanOptions, "attempts" | "retryDelayMs" | "onAttemptFailed" | "signal">,
 ): Promise<string> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
-      const html = await client.getProfilePage(path);
+      signal?.throwIfAborted();
+      const html = await client.getProfilePage(path, signal);
       // A signed-out page would parse, but without any drop counts.
       if (pageSignedInAs(html) !== client.steamId) throw new NotSignedInError();
       return html;
     } catch (error) {
-      if (error instanceof NotSignedInError) throw error;
+      if (error instanceof NotSignedInError || signal?.aborted) throw error;
       lastError = error;
       if (attempt < attempts) {
         onAttemptFailed?.({
@@ -103,7 +111,7 @@ async function load(
           error: error instanceof Error ? error.message : String(error),
           retryInMs: retryDelayMs,
         });
-        await Bun.sleep(retryDelayMs);
+        await systemClock.sleep(retryDelayMs, signal);
       }
     }
   }

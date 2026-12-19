@@ -118,6 +118,29 @@ describe("app model", () => {
 });
 
 describe("opening the interface", () => {
+  test("quitting while the badge pages load stops at once and tells Steam", async () => {
+    const client = new FakeSteamClient();
+    let pageLoads = 0;
+    const deps = await signedIn({
+      createSteamClient: () => client,
+      // Badge pages never finish loading unless the load is aborted.
+      fetch: (url: string, init?: RequestInit) => {
+        if (isPrivateAppsUrl(url)) return Promise.resolve(privateAppsResponse());
+        pageLoads++;
+        return new Promise<Response>((_, reject) =>
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
+        );
+      },
+    });
+    const model = await AppModel.create(deps);
+    void model.start();
+    await until(() => model.getState().phase === "scanning" && pageLoads > 0);
+    expect(await model.quit()).toBe(true);
+    expect(model.getState().phase).toBe("stopped");
+    expect(client.played.at(-1) ?? []).toEqual([]);
+    expect(client.loggedOff).toBe(true);
+  });
+
   test("the first open waits for /start", async () => {
     const deps = await signedIn();
     const model = await AppModel.create(deps);
