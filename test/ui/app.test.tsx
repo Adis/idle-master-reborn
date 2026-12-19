@@ -57,6 +57,15 @@ const until = async (check: () => boolean, ms = 2000) => {
 
 const plain = (text: string) => stripVTControlCharacters(text);
 
+/** interface.json as saved, or "" before it is written. */
+const savedUi = (deps: Deps) => {
+  try {
+    return readFileSync(join(deps.paths.state, "interface.json"), "utf8");
+  } catch {
+    return "";
+  }
+};
+
 afterEach(() => cleanup());
 
 describe("app model", () => {
@@ -351,9 +360,7 @@ describe("interface", () => {
     await until(() => frame().includes("A, B, C, D, E."));
     expect(frame()).not.toContain("and 2 more");
     expect(frame()).toContain("v verbose (on)");
-    await until(() =>
-      readFileSync(join(deps.paths.state, "interface.json"), "utf8").includes('"verbose": true'),
-    );
+    await until(() => savedUi(deps).includes('"verbose": true'));
     expect((await AppModel.create(deps)).getState().verbose).toBe(true);
 
     for (const ch of "/verbose") ui.stdin.write(ch);
