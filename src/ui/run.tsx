@@ -5,14 +5,15 @@ import { logFilePath } from "../logging/log-file.ts";
 import { describeTotals } from "../stats/stats.ts";
 import { App } from "./App.tsx";
 import { AppModel } from "./app-model.ts";
-import { banner } from "./banner.ts";
 
 /** Opens the interactive interface and resolves when the user quits. */
 export async function runInterface(deps: Deps): Promise<number> {
   const model = await AppModel.create(deps);
   // Fullscreen until quit, like less or htop. The screen before it comes back afterwards.
-  const instance = render(<App model={model} />, { exitOnCtrlC: false, alternateScreen: true });
-  model.print(banner(VERSION), "accent");
+  const instance = render(<App model={model} version={VERSION} />, {
+    exitOnCtrlC: false,
+    alternateScreen: true,
+  });
   model.log("Type /help for commands.", "dim");
   void model.open();
   await instance.waitUntilExit();

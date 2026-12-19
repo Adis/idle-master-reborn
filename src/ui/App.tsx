@@ -2,6 +2,7 @@ import { Box, Text, useApp, useInput, useWindowSize } from "ink";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { formatDuration } from "../stats/stats.ts";
 import type { AppModel, AppState, LogLine, Tone } from "./app-model.ts";
+import { banner, bannerFits } from "./banner.ts";
 import { type CompletionContext, complete, runCommand, suggestions } from "./commands.ts";
 import {
   openPicker,
@@ -24,9 +25,11 @@ export interface AppProps {
   model: AppModel;
   /** Current time, for the countdown. */
   now?: () => number;
+  /** Shown in the banner. Without it there is only the one-line title. */
+  version?: string;
 }
 
-export function App({ model, now = Date.now }: AppProps) {
+export function App({ model, now = Date.now, version }: AppProps) {
   const state = useSyncExternalStore(model.subscribe, model.getState);
   const { exit } = useApp();
   // Keys can arrive faster than React renders, so the handler reads refs, not state.
@@ -128,8 +131,10 @@ export function App({ model, now = Date.now }: AppProps) {
   const matches = suggestions(input, completionContext(state));
   const helpLines =
     confirmQuit || quitting !== "no" || picker ? 0 : Math.max(1, Math.min(matches.length, 8));
-  // Title, status box (4), input line, help or suggestions.
-  const logRows = Math.max(1, rows - 1 - 4 - 1 - helpLines);
+  // The banner stays at the top when the window has room for it.
+  const header = version !== undefined && bannerFits(columns, rows) ? banner(version) : null;
+  // Banner or title, status box (4), input line, help or suggestions.
+  const logRows = Math.max(1, rows - (header?.length ?? 1) - 4 - 1 - helpLines);
   const maxScroll = Math.max(0, state.log.length - logRows);
   const offset = Math.min(scroll, maxScroll);
   const shown = state.log.slice(
@@ -139,9 +144,13 @@ export function App({ model, now = Date.now }: AppProps) {
 
   return (
     <Box flexDirection="column" width={columns} height={rows}>
-      <Text color="gray" wrap="truncate-end">
-        Idle Master{offset > 0 ? `  ·  scrolled back ${offset} lines, End returns` : ""}
-      </Text>
+      {header ? (
+        <Header lines={header} scrolled={offset} />
+      ) : (
+        <Text color="gray" wrap="truncate-end">
+          Idle Master{offset > 0 ? `  ·  ${scrolledNote(offset)}` : ""}
+        </Text>
+      )}
       {picker ? (
         <PickerView picker={picker} rows={logRows} />
       ) : (
@@ -186,6 +195,33 @@ export function App({ model, now = Date.now }: AppProps) {
             </Text>
           )}
         </Box>
+      )}
+    </Box>
+  );
+}
+
+function scrolledNote(offset: number): string {
+  return `scrolled back ${offset} line${offset === 1 ? "" : "s"}, End returns`;
+}
+
+/** The banner; while the log is scrolled back, the note replaces the tagline. */
+function Header({ lines, scrolled }: { lines: string[]; scrolled: number }) {
+  const art = lines.slice(0, -1);
+  return (
+    <Box flexDirection="column">
+      {art.map((line) => (
+        <Text key={line} color="cyan" wrap="truncate-end">
+          {line}
+        </Text>
+      ))}
+      {scrolled > 0 ? (
+        <Text color="gray" wrap="truncate-end">
+          {scrolledNote(scrolled)}
+        </Text>
+      ) : (
+        <Text color="cyan" wrap="truncate-end">
+          {lines.at(-1)}
+        </Text>
       )}
     </Box>
   );
