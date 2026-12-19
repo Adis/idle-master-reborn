@@ -40,7 +40,7 @@ export const COMMANDS: readonly CommandSpec[] = [
     help: "Skip games marked private in Steam",
     values: ["on", "off"],
   },
-  { name: "verbose", help: "Full game lists in the log, or short ones again (v)" },
+  { name: "verbose", help: "More detail in the log, or less again (v)" },
   { name: "games", help: "Games with drops left, from the last scan" },
   { name: "stats", help: "Time idled and cards dropped" },
   { name: "settings", help: "All settings and where they are kept" },
