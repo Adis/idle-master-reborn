@@ -10,7 +10,7 @@ import type { Deps } from "./deps.ts";
  */
 export async function serveCommand(deps: Deps, version: string): Promise<number> {
   const quiet: Deps = { ...deps, out: (line) => process.stderr.write(`${line}\n`) };
-  const model = await AppModel.create(quiet);
+  const model = await AppModel.create(quiet, { lockName: "the desktop app" });
   // A dependency that logs to the console must not break the protocol.
   const consoleLog = console.log;
   console.log = (...args: unknown[]) => console.error(...args);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Deps } from "../../src/commands/deps.ts";
 import { loadSettings } from "../../src/config/settings.ts";
@@ -78,7 +78,7 @@ class Stdin implements AsyncIterable<string> {
 async function serve(deps: Deps) {
   const stdin = new Stdin();
   const out: string[] = [];
-  const model = await AppModel.create(deps);
+  const model = await AppModel.create(deps, { lockName: "the desktop app" });
   const done = serveStdio(model, {
     input: stdin,
     write: (line) => out.push(line),
@@ -136,6 +136,18 @@ describe("serve --stdio", () => {
     await s.done;
     expect(client.loggedOff).toBe(true);
     expect(s.events().at(-1)).toEqual({ type: "bye" });
+  });
+
+  test("holds the idle lock as the desktop app while idling", async () => {
+    const deps = await signedIn();
+    const lockFile = join(deps.paths.state, "idle.lock");
+    const s = await serve(deps);
+    s.stdin.send({ type: "start" });
+    await until(() => s.phase() === "idling");
+    expect(JSON.parse(readFileSync(lockFile, "utf8")).by).toBe("the desktop app");
+    s.stdin.close();
+    await s.done;
+    expect(existsSync(lockFile)).toBe(false);
   });
 
   test("a quit command stops like closing stdin", async () => {
