@@ -409,11 +409,30 @@ export class AppModel {
       this.log(`Sign-in failed: ${redact(messageOf(error))}`, "error");
       return;
     } finally {
-      this.#login = null;
-      this.#set({ signIn: null });
+      // A cancelled sign-in has already cleaned up, and another may have started since.
+      if (this.#login === abort) {
+        this.#login = null;
+        this.#set({ signIn: null });
+      }
     }
     this.#set({ phase: "ready", account: this.#state.account });
     this.log("Type /start to begin idling.");
+  }
+
+  /** Stops a QR sign-in that is waiting for the Steam app. */
+  async cancelLogin(): Promise<void> {
+    const login = this.#login;
+    if (!login) return;
+    login.abort();
+    this.#login = null;
+    this.#set({ signIn: null });
+    this.log("Sign-in cancelled.", "dim");
+    let saved: Awaited<ReturnType<typeof loadSession>> = null;
+    try {
+      saved = await loadSession(this.deps.paths.config);
+    } catch {}
+    if (saved) this.#set({ phase: "ready", account: this.#state.account ?? saved.accountName });
+    else this.#set({ phase: "signed-out", account: null });
   }
 
   async logout(): Promise<void> {

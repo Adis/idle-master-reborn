@@ -92,6 +92,8 @@ idle-master --paths            # where settings, statistics and the log are kept
 
 `idle` prints one line per event and stops cleanly on Ctrl+C, so it suits scripts and servers.
 
+`idle-master serve --stdio` is for apps that drive Idle Master, such as the coming desktop app. It reads JSON commands on stdin and writes the state and log as JSON on stdout, one object per line, and stops when stdin closes. The messages are in [src/serve/protocol.ts](src/serve/protocol.ts).
+
 Games you marked private in your Steam library are skipped, like blacklisted ones. The list is read from Steam on every scan, so a game you make private stops being idled at the next check. To idle them anyway, type `/private off` in the interface or set `"skipPrivateGames": false` in `config.json`. `games` lists what was skipped and why.
 
 ## Running on a server

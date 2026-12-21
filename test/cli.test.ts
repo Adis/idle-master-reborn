@@ -30,6 +30,13 @@ describe("cli", () => {
     expect((await run(["whoami", "--password"])).exitCode).toBe(2);
   });
 
+  test("serve needs --stdio, and --stdio only goes with serve", async () => {
+    const serve = await run(["serve"]);
+    expect(serve.exitCode).toBe(2);
+    expect(serve.stderr).toMatch(/^serve needs --stdio/);
+    expect((await run(["whoami", "--stdio"])).exitCode).toBe(2);
+  });
+
   test("dispatches whoami to the command", async () => {
     const deps = await testDeps();
     const result = await run(["whoami"], () => deps);
