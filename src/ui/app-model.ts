@@ -1,6 +1,5 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import qrcode from "qrcode-terminal";
 import type { Deps } from "../commands/deps.ts";
 import { clockTime } from "../commands/idle.ts";
 import { openSteamSession, type SteamSessionHandle } from "../commands/steam-session.ts";
@@ -70,8 +69,18 @@ export interface IdlingNow {
   nextCheckAt: number | null;
 }
 
+/** A QR sign-in in progress. Each interface draws the code its own way. */
+export interface SignIn {
+  /** What the QR code encodes. */
+  qrUrl: string;
+  /** Scanned in the Steam app; waiting for the person to approve. */
+  scanned: boolean;
+}
+
 export interface AppState {
   phase: Phase;
+  /** Set while a QR sign-in waits for the Steam app, otherwise null. */
+  signIn: SignIn | null;
   account: string | null;
   settings: Settings;
   idling: IdlingNow | null;
@@ -119,6 +128,7 @@ export class AppModel {
     this.#control = new EngineControl(settings);
     this.#state = {
       phase: "starting",
+      signIn: null,
       account: null,
       settings,
       idling: null,
@@ -387,7 +397,7 @@ export class AppModel {
     return this.updateSettings({ maxGames }, `Up to ${maxGames} games at once.`);
   }
 
-  /** Signs in with a QR code drawn in the log, then starts idling. */
+  /** Signs in with a QR code, shown through `state.signIn`. */
   async login(): Promise<void> {
     if (this.#state.phase === "signing-in") return;
     await this.#signOff();
@@ -396,8 +406,11 @@ export class AppModel {
     this.#set({ phase: "signing-in" });
     const prompter: LoginPrompter = {
       info: (message) => this.log(message),
-      showQr: (url) =>
-        qrcode.generate(url, { small: true }, (art) => this.print(["", ...art.split("\n")])),
+      showQr: (qrUrl) => this.#set({ signIn: { qrUrl, scanned: false } }),
+      scanned: () => {
+        const signIn = this.#state.signIn;
+        if (signIn) this.#set({ signIn: { ...signIn, scanned: true } });
+      },
       ask: () => Promise.reject(new Error("Use `idle-master login --password` for passwords.")),
     };
     const session = this.deps.createAuthSession(deviceName(this.deps.hostname));
@@ -417,6 +430,7 @@ export class AppModel {
       return;
     } finally {
       this.#login = null;
+      this.#set({ signIn: null });
     }
     this.#set({ phase: "ready", account: this.#state.account });
     this.log("Type /start to begin idling.");

@@ -1,4 +1,5 @@
 import { Box, Text, useApp, useInput, useWindowSize } from "ink";
+import qrcode from "qrcode-terminal";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { formatDuration } from "../stats/stats.ts";
 import type { AppModel, AppState, Tone } from "./app-model.ts";
@@ -63,6 +64,13 @@ export function App({ model, now = Date.now, version }: AppProps) {
     const timer = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  // The terminal draws the sign-in QR code into the log, once per code.
+  const qrUrl = state.signIn?.qrUrl;
+  useEffect(() => {
+    if (qrUrl)
+      qrcode.generate(qrUrl, { small: true }, (art) => model.print(["", ...art.split("\n")]));
+  }, [qrUrl, model]);
 
   const quittingRef = useRef(false);
   const quit = async () => {
