@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { cleanup, render } from "ink-testing-library";
@@ -88,6 +89,36 @@ describe("app model", () => {
     await model.quit();
     expect(client.played.at(-1)).toEqual([]);
     expect(client.loggedOff).toBe(true);
+  });
+
+  test("holds the idle lock while idling and lets go at quit", async () => {
+    const deps = await signedIn();
+    const lockFile = join(deps.paths.state, "idle.lock");
+    const model = await AppModel.create(deps);
+    await model.start();
+    await until(() => model.getState().phase === "idling");
+    expect(JSON.parse(readFileSync(lockFile, "utf8")).by).toBe("the terminal interface");
+    await model.quit();
+    expect(existsSync(lockFile)).toBe(false);
+  });
+
+  test("won't idle while another Idle Master does, and says so", async () => {
+    const client = new FakeSteamClient();
+    const deps = await signedIn({ createSteamClient: () => client });
+    const holder = { pid: process.ppid, by: "the desktop app", startedAt: "2026-12-21T09:00:00Z" };
+    await mkdir(deps.paths.state, { recursive: true });
+    await writeFile(join(deps.paths.state, "idle.lock"), JSON.stringify(holder));
+    const model = await AppModel.create(deps, { lockName: "the terminal interface" });
+    await model.start();
+    expect(model.getState().phase).toBe("ready");
+    const texts = model.getState().log.map((l) => l.text);
+    expect(
+      texts.some((t) => t.includes("Already idling in another Idle Master (the desktop app")),
+    ).toBe(true);
+    expect(texts.at(-1)).toMatch(/Type \/start to try again/);
+    expect(client.played).toEqual([]);
+    await model.quit();
+    expect(JSON.parse(readFileSync(join(deps.paths.state, "idle.lock"), "utf8"))).toEqual(holder);
   });
 
   test("without a session it asks for /login", async () => {
