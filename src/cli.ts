@@ -49,6 +49,8 @@ Commands:
   config          Show the settings and where they are kept
   stats           Show time idled and cards dropped, all time
   logout          Delete the saved session
+  serve --stdio   Run for an app: JSON commands on stdin, JSON events on
+                  stdout, one per line. Closing stdin stops and exits.
 
 Options:
   -v, --version   Print the version and exit
@@ -73,6 +75,7 @@ const COMMANDS = [
   "config",
   "stats",
   "logout",
+  "serve",
 ] as const;
 type Command = (typeof COMMANDS)[number];
 
@@ -85,6 +88,7 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
     all?: boolean;
     "save-pages"?: string;
     mode?: string;
+    stdio?: boolean;
   };
   let positionals: string[];
   try {
@@ -98,6 +102,7 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
         all: { type: "boolean" },
         "save-pages": { type: "string" },
         mode: { type: "string" },
+        stdio: { type: "boolean" },
       },
       strict: true,
       allowPositionals: true,
@@ -152,6 +157,9 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
     return usageError("--all and --save-pages only go with games");
   }
 
+  if (values.stdio && command !== "serve") return usageError("--stdio only goes with serve");
+  if (command === "serve" && !values.stdio) return usageError("serve needs --stdio");
+
   const d = deps();
   try {
     switch (command) {
@@ -181,6 +189,11 @@ export async function run(argv: string[], deps: () => Deps = realDeps): Promise<
         return { exitCode: await statsCommand(d) };
       case "logout":
         return { exitCode: await logoutCommand(d) };
+      case "serve": {
+        // Loaded only here, so other commands never load it.
+        const { serveCommand } = await import("./commands/serve.ts");
+        return { exitCode: await serveCommand(d, VERSION) };
+      }
     }
   } catch (error) {
     if (error instanceof UsageError) return usageError(error.message);
