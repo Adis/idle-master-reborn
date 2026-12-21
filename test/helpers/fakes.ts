@@ -69,6 +69,7 @@ export class FakeAuthSession extends EventEmitter implements AuthSession {
 export class FakePrompter implements LoginPrompter {
   infos: string[] = [];
   qrUrls: string[] = [];
+  scans = 0;
   questions: { question: string; hidden: boolean }[] = [];
 
   /** Answers handed out in order. A function answer can wait or react to the abort signal. */
@@ -82,6 +83,10 @@ export class FakePrompter implements LoginPrompter {
 
   showQr(url: string): void {
     this.qrUrls.push(url);
+  }
+
+  scanned(): void {
+    this.scans++;
   }
 
   async ask(question: string, options: { hidden?: boolean; signal?: AbortSignal } = {}) {

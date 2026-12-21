@@ -19,6 +19,7 @@ const game = (appId: number, name: string, cardsRemaining = 1) => ({
 function state(change: Partial<AppState> = {}): AppState {
   return {
     phase: "ready",
+    signIn: null,
     account: null,
     settings: { ...DEFAULT_SETTINGS, blacklist: [10] },
     idling: null,

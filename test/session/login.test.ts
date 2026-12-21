@@ -14,6 +14,7 @@ describe("QR sign-in", () => {
     await Bun.sleep(0);
     expect(prompter.qrUrls).toEqual(["https://s.team/q/1/2"]);
     session.emit("remoteInteraction");
+    expect(prompter.scans).toBe(1);
     session.approve("alice");
     expect(await result).toEqual({
       accountName: "alice",

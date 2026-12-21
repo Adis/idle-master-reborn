@@ -19,6 +19,8 @@ export interface LoginResult {
 export interface LoginPrompter {
   info(message: string): void;
   showQr(url: string): void;
+  /** The QR code was scanned; the sign-in waits for approval in the app. */
+  scanned?(): void;
   ask(question: string, options?: { hidden?: boolean; signal?: AbortSignal }): Promise<string>;
 }
 
@@ -55,9 +57,10 @@ export async function loginWithQr(
 ): Promise<LoginResult> {
   session.loginTimeout = LOGIN_TIMEOUT_MS;
   const done = waitForAuthentication(session);
-  session.once("remoteInteraction", () =>
-    prompter.info("QR code scanned. Approve the sign-in in the Steam mobile app."),
-  );
+  session.once("remoteInteraction", () => {
+    prompter.scanned?.();
+    prompter.info("QR code scanned. Approve the sign-in in the Steam mobile app.");
+  });
   const start = await session.startWithQR();
   if (!start.qrChallengeUrl) throw new LoginError("Steam did not return a QR code.");
   prompter.showQr(start.qrChallengeUrl);
