@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { run } from "../src/cli.ts";
 import type { Deps } from "../src/commands/deps.ts";
@@ -52,6 +52,36 @@ const pages =
 const messages = (lines: string[]) => lines.map((l) => l.replace(/^\[\d\d:\d\d:\d\d\] /, ""));
 
 describe("idle", () => {
+  test("refuses to start while another Idle Master idles, and leaves its lock", async () => {
+    const client = new FakeSteamClient();
+    const deps = await signedIn({ fetch: pages(noDrops), createSteamClient: () => client });
+    // process.ppid is a process that is running, but not this one.
+    const holder = { pid: process.ppid, by: "the desktop app", startedAt: "2026-12-21T09:00:00Z" };
+    await mkdir(deps.paths.state, { recursive: true });
+    await writeFile(join(deps.paths.state, "idle.lock"), JSON.stringify(holder));
+    expect(await idleCommand(deps)).toBe(1);
+    expect(deps.lines).toHaveLength(1);
+    expect(deps.lines[0]).toMatch(
+      new RegExp(
+        `^Already idling in another Idle Master \\(the desktop app, process ${process.ppid}, `,
+      ),
+    );
+    expect(client.played).toEqual([]);
+    expect(JSON.parse(await readFile(join(deps.paths.state, "idle.lock"), "utf8"))).toEqual(holder);
+  });
+
+  test("holds the lock while idling and removes it after", async () => {
+    const deps = await signedIn({ fetch: pages(noDrops) });
+    let heldDuringRun = false;
+    deps.out = (line) => {
+      if (existsSync(join(deps.paths.state, "idle.lock"))) heldDuringRun = true;
+      deps.lines.push(line);
+    };
+    expect(await idleCommand(deps)).toBe(0);
+    expect(heldDuringRun).toBe(true);
+    expect(existsSync(join(deps.paths.state, "idle.lock"))).toBe(false);
+  });
+
   test("needs a saved session", async () => {
     const deps = await testDeps();
     expect(await idleCommand(deps)).toBe(1);

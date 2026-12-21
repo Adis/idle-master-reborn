@@ -109,7 +109,7 @@ To idle on a headless Linux machine and keep going after reboots, run `idle-mast
 
 - `session.json`: the saved sign-in, readable only by your user account. It holds a refresh token that Steam accepts for about 200 days, never your password.
 - `config.json`: settings. You can edit it: `mode`, `sort` (`steam`, `most-drops`, `least-hours`, `most-hours`), `maxGames` (1 to 32), `blacklist`, `whitelist`, `skipPrivateGames` (`true` by default).
-- `games.json`: names of the games seen in scans, for the lists and the picker. `stats.json`: statistics. `interface.json`: whether the interface was idling when it quit.
+- `games.json`: names of the games seen in scans, for the lists and the picker. `stats.json`: statistics. `interface.json`: whether the interface was idling when it quit. `idle.lock`: there only while something idles, so two copies of Idle Master can't idle the same account at once.
 - `idle-master.log`: what happened, with timestamps. It rotates at 1 MB and keeps one old file. Tokens and cookies are removed from it.
 
 ## Troubleshooting
@@ -117,6 +117,7 @@ To idle on a headless Linux machine and keep going after reboots, run `idle-mast
 - **The QR code doesn't scan.** Make the terminal window bigger or the font smaller, use Windows Terminal on Windows, or sign in with `idle-master login --password`.
 - **"Steam rejected the saved session".** The sign-in expired or was revoked. Run `idle-master login` again.
 - **"Waiting: the account is playing on another device".** Steam only counts one playing session. Idling resumes by itself when you stop playing elsewhere.
+- **"Already idling in another Idle Master".** Another copy is idling this account, such as the interface in another terminal. Stop it there first. Two at once would knock each other off Steam. If that copy crashed, the lock is cleared by itself.
 - **No drops for a game under 2 hours.** In `default` mode, games under 2 hours idle together until they pass 2 hours; drops come after that. This is how Steam's card drops work for most games.
 - **Something else.** Run `idle-master whoami`, and attach the log file (see `idle-master --paths`) when you report a problem. For badge page problems, `idle-master games --save-pages ./pages` saves the raw pages; they contain your profile name and avatar, so check them before sharing.
 

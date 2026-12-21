@@ -20,6 +20,7 @@ import {
   mergeKnownGames,
   rememberGames,
 } from "../idle/known-games.ts";
+import { acquireIdleLock, type IdleLock, IdleLockedError } from "../idle/lock.ts";
 import type { SkippedGame } from "../idle/skips.ts";
 import { isFatal, steamEngineDeps } from "../idle/steam-engine.ts";
 import { StatsTracker, type Totals } from "../stats/stats.ts";
@@ -43,6 +44,11 @@ export type Phase =
   | "done"
   | "stopped"
   | "error";
+
+export interface AppModelOptions {
+  /** How another Idle Master names this one when it finds it idling. */
+  lockName?: string;
+}
 
 export type Tone = "normal" | "good" | "warn" | "error" | "dim" | "accent";
 
@@ -107,11 +113,18 @@ export class AppModel {
   #engine: { stop: AbortController; done: Promise<void> } | null = null;
   #stats: StatsTracker | null = null;
   #login: AbortController | null = null;
+  /** Held while the engine runs, so only one Idle Master idles per account. */
+  #lock: IdleLock | null = null;
+  #lockReleased: Promise<void> = Promise.resolve();
+  /** Names this interface in the message another Idle Master shows. */
+  readonly lockName: string;
 
   constructor(
     private readonly deps: Deps,
     settings: Settings,
+    options: AppModelOptions = {},
   ) {
+    this.lockName = options.lockName ?? "the terminal interface";
     this.#control = new EngineControl(settings);
     this.#state = {
       phase: "starting",
@@ -130,8 +143,8 @@ export class AppModel {
     };
   }
 
-  static async create(deps: Deps): Promise<AppModel> {
-    const model = new AppModel(deps, await loadSettings(deps.paths.config));
+  static async create(deps: Deps, options: AppModelOptions = {}): Promise<AppModel> {
+    const model = new AppModel(deps, await loadSettings(deps.paths.config), options);
     model.#set({
       knownGames: await loadKnownGames(deps.paths.state),
       verbose: (await loadUiState(deps.paths.state)).verbose,
@@ -244,6 +257,8 @@ export class AppModel {
       return;
     }
 
+    if (!(await this.#takeLock(saved.accountName))) return;
+
     if (!this.#handle) {
       this.#set({ phase: "connecting", account: saved.accountName });
       try {
@@ -292,7 +307,10 @@ export class AppModel {
       this.#control,
     ).then(
       () => {
-        if (this.#engine?.stop === stop) this.#engine = null;
+        if (this.#engine?.stop === stop) {
+          this.#engine = null;
+          this.#releaseLock();
+        }
       },
       (error) => this.#fail(error),
     );
@@ -306,6 +324,8 @@ export class AppModel {
     engine.stop.abort();
     await engine.done;
     this.#engine = null;
+    this.#releaseLock();
+    await this.#lockReleased;
   }
 
   pause(): void {
@@ -461,6 +481,8 @@ export class AppModel {
     const handle = this.#handle;
     this.#handle = null;
     await handle?.close();
+    this.#releaseLock();
+    await this.#lockReleased;
   }
 
   #onEvent(event: EngineEvent): void {
@@ -511,8 +533,37 @@ export class AppModel {
     if (detail !== null) this.detail(detail);
   }
 
+  /** Takes the idle lock if it isn't held yet. False, with a message, when another has it. */
+  async #takeLock(account: string): Promise<boolean> {
+    if (this.#lock) return true;
+    await this.#lockReleased;
+    try {
+      this.#lock = await acquireIdleLock(this.deps.paths.state, {
+        by: this.lockName,
+        now: this.deps.now,
+      });
+      return true;
+    } catch (error) {
+      if (!(error instanceof IdleLockedError)) {
+        await this.#fail(error);
+        return false;
+      }
+      this.#set({ phase: "ready", account: this.#state.account ?? account, idling: null });
+      this.log(error.message, "warn");
+      this.log("Type /start to try again once it has stopped.", "dim");
+      return false;
+    }
+  }
+
+  #releaseLock(): void {
+    const lock = this.#lock;
+    this.#lock = null;
+    if (lock) this.#lockReleased = lock.release().catch(() => {});
+  }
+
   async #fail(error: unknown): Promise<void> {
     this.#engine = null;
+    this.#releaseLock();
     this.log(redact(messageOf(error)), "error");
     if (isFatal(error) || isSessionRejected(error)) {
       const handle = this.#handle;
