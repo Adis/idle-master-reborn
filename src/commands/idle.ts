@@ -2,6 +2,7 @@ import { type IdleMode, loadSettings } from "../config/settings.ts";
 import { describeEvent } from "../idle/describe.ts";
 import { runEngine } from "../idle/engine.ts";
 import { rememberGames } from "../idle/known-games.ts";
+import { acquireIdleLock, type IdleLock, IdleLockedError } from "../idle/lock.ts";
 import { steamEngineDeps } from "../idle/steam-engine.ts";
 import { describeTotals, StatsTracker } from "../stats/stats.ts";
 import { NotSignedInError } from "../steam/community/scanner.ts";
@@ -28,6 +29,18 @@ export async function idleCommand(deps: Deps, options: IdleOptions = {}): Promis
     return 1;
   }
 
+  const stats = await StatsTracker.open(deps.paths.state);
+  let lock: IdleLock;
+  try {
+    lock = await acquireIdleLock(deps.paths.state, { by: "the idle command", now: deps.now });
+  } catch (error) {
+    if (error instanceof IdleLockedError) {
+      deps.out(error.message);
+      return 1;
+    }
+    throw error;
+  }
+
   const log = (message: string) => {
     deps.out(`[${clockTime(deps.now())}] ${message}`);
     deps.logFile(message);
@@ -37,8 +50,6 @@ export async function idleCommand(deps: Deps, options: IdleOptions = {}): Promis
     log("Stopping… press Ctrl+C again to quit at once.");
     controller.abort();
   });
-
-  const stats = await StatsTracker.open(deps.paths.state);
 
   try {
     await withSteamSession(deps, saved, async (session) => {
@@ -68,6 +79,7 @@ export async function idleCommand(deps: Deps, options: IdleOptions = {}): Promis
   } finally {
     removeInterrupt();
     await stats.flush();
+    await lock.release();
   }
   if (stats.run.idledMs > 0) log(describeTotals("This run", stats.run));
   return 0;
