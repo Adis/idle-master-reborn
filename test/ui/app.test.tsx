@@ -10,6 +10,7 @@ import { saveSession } from "../../src/steam/session/store.ts";
 import { App } from "../../src/ui/App.tsx";
 import { AppModel } from "../../src/ui/app-model.ts";
 import {
+  FakeAuthSession,
   FakeClock,
   FakeSteamClient,
   fakeToken,
@@ -56,6 +57,7 @@ const until = async (check: () => boolean, ms = 2000) => {
 };
 
 const plain = (text: string) => stripVTControlCharacters(text);
+const QR_URL = "https://s.team/q/1/2";
 
 /** interface.json as saved, or "" before it is written. */
 const savedUi = (deps: Deps) => {
@@ -88,6 +90,35 @@ describe("app model", () => {
     await model.quit();
     expect(client.played.at(-1)).toEqual([]);
     expect(client.loggedOff).toBe(true);
+  });
+
+  test("a QR sign-in is in the state until it ends", async () => {
+    const session = new FakeAuthSession({ actionRequired: false, qrChallengeUrl: QR_URL });
+    const model = await AppModel.create(await testDeps({ createAuthSession: () => session }));
+    expect(model.getState().signIn).toBeNull();
+    const done = model.login();
+    await until(() => model.getState().signIn !== null);
+    expect(model.getState().signIn).toEqual({ qrUrl: QR_URL, scanned: false });
+    expect(model.getState().phase).toBe("signing-in");
+
+    session.emit("remoteInteraction");
+    expect(model.getState().signIn).toEqual({ qrUrl: QR_URL, scanned: true });
+
+    session.approve("alice");
+    await done;
+    expect(model.getState().signIn).toBeNull();
+    expect(model.getState().phase).toBe("ready");
+  });
+
+  test("a failed QR sign-in clears it too", async () => {
+    const session = new FakeAuthSession({ actionRequired: false, qrChallengeUrl: QR_URL });
+    const model = await AppModel.create(await testDeps({ createAuthSession: () => session }));
+    const done = model.login();
+    await until(() => model.getState().signIn !== null);
+    session.emit("timeout");
+    await done;
+    expect(model.getState().signIn).toBeNull();
+    expect(model.getState().phase).toBe("signed-out");
   });
 
   test("without a session it asks for /login", async () => {
@@ -180,6 +211,21 @@ describe("opening the interface", () => {
 });
 
 describe("interface", () => {
+  test("draws the sign-in QR code into the log once", async () => {
+    const session = new FakeAuthSession({ actionRequired: false, qrChallengeUrl: QR_URL });
+    const model = await AppModel.create(await testDeps({ createAuthSession: () => session }));
+    render(<App model={model} />);
+    const done = model.login();
+    const qrRows = () => model.getState().log.filter((l) => /[▀▄█]/.test(l.text)).length;
+    await until(() => qrRows() > 0);
+    const rows = qrRows();
+    session.emit("remoteInteraction");
+    await Bun.sleep(20);
+    expect(qrRows()).toBe(rows);
+    session.approve("alice");
+    await done;
+  });
+
   test("shows the status box and handles commands, keys and the quit question", async () => {
     const client = new FakeSteamClient();
     const deps = await signedIn({ createSteamClient: () => client });
