@@ -1,3 +1,4 @@
+mod announce;
 mod backlog;
 mod core;
 mod notify;
@@ -29,6 +30,11 @@ fn core_send(line: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn announce(window: tauri::WebviewWindow, text: String) -> Result<(), String> {
+    announce::announce(&window, text).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn prefs_get(app: AppHandle) -> prefs::View {
     prefs::view(&app)
 }
@@ -53,6 +59,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             core_attach,
             core_send,
+            announce,
             prefs_get,
             prefs_set
         ])
