@@ -18,6 +18,9 @@ import {
 import { Icon } from "./icons.tsx";
 import { MenuButton } from "./Menu.tsx";
 
+/** Wait for a pause in typing, so results are announced once and not per letter. */
+const ANNOUNCE_MS = 600;
+
 export function Games({ state }: { state: ServeState }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -40,6 +43,18 @@ export function Games({ state }: { state: ServeState }) {
     sortBy,
   );
   const blacklist = state.settings.blacklist;
+
+  const found =
+    query.trim() === ""
+      ? ""
+      : rows.length === 0
+        ? "No games match."
+        : `${plural(rows.length, "game")} found.`;
+  const [announced, setAnnounced] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setAnnounced(found), ANNOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [found]);
 
   // Ctrl+F (Cmd+F on a Mac) jumps to the search field.
   useEffect(() => {
@@ -132,6 +147,11 @@ export function Games({ state }: { state: ServeState }) {
           </select>
         </div>
       </div>
+
+      {/* Always in the page, so screen readers hear it change. */}
+      <p className="visually-hidden" role="status">
+        {announced}
+      </p>
 
       {selected.size > 0 && (
         <section className="bulk" aria-label="Selected games">
