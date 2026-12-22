@@ -3,6 +3,7 @@ import type { ServeState } from "../../../src/serve/protocol.ts";
 import { useCore } from "../core/context.tsx";
 import { Games } from "./Games.tsx";
 import { Icon, type IconName } from "./icons.tsx";
+import { Lists } from "./Lists.tsx";
 import { NowIdling } from "./NowIdling.tsx";
 import { SignIn } from "./SignIn.tsx";
 
@@ -88,6 +89,8 @@ export function App() {
             <NowIdling />
           ) : screen === "games" ? (
             <Games state={state} />
+          ) : screen === "lists" ? (
+            <Lists state={state} />
           ) : (
             <NotYet label={label} />
           ))}
