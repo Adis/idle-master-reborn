@@ -45,6 +45,8 @@ Sign in with the QR code it shows. Closing the window keeps idling in the tray; 
 
 The app and the terminal interface share the same session, settings, lists and statistics. Only one of them idles at a time.
 
+**Screen readers on Linux:** with Orca 46, letters typed in the desktop app's search fields can act as Orca's jump keys instead. Press Orca+Z to turn those keys off, then leave the field and come back to it.
+
 **Check the download** (optional): the release has a `SHA256SUMS` file. On Linux, run `sha256sum -c SHA256SUMS --ignore-missing` in the download folder. On Windows, compare the output of `Get-FileHash idle-master-*.exe` with the line in the file.
 
 ## First run
