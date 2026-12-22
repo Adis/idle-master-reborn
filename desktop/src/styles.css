@@ -1180,6 +1180,64 @@ code {
   margin-top: 20px;
 }
 
+/* Toasts */
+.toasts {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 15;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.toasts ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  background: var(--raised);
+  border: 1px solid var(--control);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px #0008;
+  color: var(--ink);
+  font-size: 14px;
+}
+.toast > svg {
+  color: var(--mute);
+}
+.toast-good > svg {
+  color: var(--green);
+}
+.toast-warn > svg {
+  color: var(--orange);
+}
+.toast-text {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+}
+.toast .btn-text {
+  padding: 0 10px;
+}
+.toast-close {
+  width: 44px;
+  height: 44px;
+}
+@media (max-width: 720px) {
+  .toasts {
+    right: 16px;
+    bottom: 16px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
