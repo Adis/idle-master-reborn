@@ -59,6 +59,7 @@ impl Core {
                 // Emitted under the lock, so a window attaching now sees each line once.
                 let mut inner = self.inner.lock().unwrap();
                 let line = inner.backlog.push(text);
+                crate::tray::update(&app, &line.text);
                 let _ = app.emit(LINE_EVENT, line);
             }
             let mut inner = self.inner.lock().unwrap();
