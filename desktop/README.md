@@ -26,8 +26,14 @@ Needs Rust, and on Linux WebKitGTK (`libwebkit2gtk-4.1-dev`, `libayatana-appindi
 `librsvg2-dev`; see [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/)).
 
 ```sh
-bun run tauri dev      # the app window, with the core run from source by Bun
+bun run tauri dev      # builds the core, then opens the app window
+bun run tauri build    # installers in src-tauri/target/release/bundle/
 ```
+
+The app carries the core as a Tauri sidecar: `bun run sidecar` compiles it with
+`scripts/build.ts` into `src-tauri/binaries/idle-master-<target triple>`, and both
+`tauri dev` and `tauri build` run it first. Installed, the core sits next to the app as
+`idle-master`, so the Linux packages also put the `idle-master` command on PATH.
 
 ### Checks
 
