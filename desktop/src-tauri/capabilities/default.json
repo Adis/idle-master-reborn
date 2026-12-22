@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What the main window may do: listen to core events and open Steam pages.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://store.steampowered.com/*" },
+        { "url": "https://steamcommunity.com/*" }
+      ]
+    }
+  ]
+}
