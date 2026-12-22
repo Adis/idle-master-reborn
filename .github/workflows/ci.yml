@@ -55,10 +55,11 @@ jobs:
       # Tauri's Linux build needs WebKitGTK and the tray library.
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
         working-directory: .
-      # The shell embeds the built window, so it has to exist before cargo runs.
+      # The shell embeds the built window and carries the core, so both have to exist
+      # before cargo runs.
       - run: bun install --frozen-lockfile
         working-directory: .
-      - run: bun install --frozen-lockfile && bun run build
+      - run: bun install --frozen-lockfile && bun run build && bun run sidecar
         working-directory: desktop
       - uses: Swatinem/rust-cache@v2
         with:

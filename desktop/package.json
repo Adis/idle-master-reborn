@@ -7,7 +7,8 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "bun test ./test/dom --preload ./test/dom/setup.ts && bun test ./test/node",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "sidecar": "bun scripts/sidecar.ts"
   },
   "dependencies": {
     "@fontsource/chakra-petch": "^5.3.1",

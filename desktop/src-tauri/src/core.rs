@@ -37,7 +37,7 @@ pub struct Attach {
 
 impl Core {
     pub fn start(&'static self, app: AppHandle) -> std::io::Result<()> {
-        let mut child = core_command()
+        let mut child = core_command()?
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
@@ -109,16 +109,15 @@ impl Core {
     }
 }
 
-/// In development, the core runs from source with Bun. The bundled core comes in a later step.
-fn core_command() -> Command {
-    let mut command = if cfg!(debug_assertions) {
-        let main = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/main.ts");
-        let mut c = Command::new("bun");
-        c.args(["run", main]);
-        c
-    } else {
-        Command::new("idle-master")
-    };
+/// The core the app carries (`bundle.externalBin`). Tauri puts it next to the app, without
+/// the target triple in its name, in development builds as well as installed ones.
+fn core_command() -> std::io::Result<Command> {
+    let exe = std::env::current_exe()?;
+    let dir = exe
+        .parent()
+        .ok_or_else(|| std::io::Error::other("The app has no folder."))?;
+    let core = dir.join(format!("idle-master{}", std::env::consts::EXE_SUFFIX));
+    let mut command = Command::new(core);
     command.args(["serve", "--stdio"]);
     #[cfg(windows)]
     {
@@ -127,5 +126,5 @@ fn core_command() -> Command {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    command
+    Ok(command)
 }
