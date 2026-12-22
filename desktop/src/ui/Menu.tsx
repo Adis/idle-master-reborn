@@ -32,6 +32,12 @@ export function MenuButton({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const itemRefs = useRef<(HTMLElement | null)[]>([]);
   const menuId = useId();
+  const labelId = useId();
+
+  // The button's own text names it. Orca also needs the link to that text, or it names a
+  // button in a table after the cell beside it. WebKitGTK misses links that come with the
+  // button, so this one is made when the focus gets there.
+  const linkLabel = () => buttonRef.current?.setAttribute("aria-labelledby", labelId);
 
   useEffect(() => {
     if (open) itemRefs.current[focusIndex]?.focus();
@@ -100,14 +106,18 @@ export function MenuButton({
         ref={buttonRef}
         type="button"
         className="icon-btn"
-        aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => (open ? close(false) : openAt(0))}
+        onFocus={linkLabel}
         onKeyDown={onButtonKey}
       >
         {children}
+        {/* Text, not aria-label: WebKitGTK crashes when Orca reads a table cell without any. */}
+        <span id={labelId} className="visually-hidden">
+          {label}
+        </span>
       </button>
       {open && (
         <div id={menuId} role="menu" aria-label={label} className="menu" onKeyDown={onMenuKey}>
