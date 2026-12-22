@@ -1,6 +1,6 @@
 # Idle Master Reborn
 
-Idle your Steam games from the terminal on Linux or Windows so their trading cards drop, without the Steam desktop client.
+Idle your Steam games on Linux or Windows so their trading cards drop, without the Steam desktop client. Use the desktop app, or the terminal interface on its own, over SSH or on a server.
 
 This is a port of [Idle Master Extended](https://github.com/jonas-med-ett-s/idle_master_extended) by Jonas Nilson, which is itself a fork of [Idle Master](https://github.com/jshackles/idle_master) by jshackles. Both are Windows apps and no longer maintained.
 
@@ -14,7 +14,21 @@ This is a port of [Idle Master Extended](https://github.com/jonas-med-ett-s/idle
 
 ## Install
 
-Download the file for your system from the [latest release](https://github.com/Adis/idle-master-reborn/releases/latest). Each binary contains everything it needs; there is nothing else to install.
+Download the file for your system from the [latest release](https://github.com/Adis/idle-master-reborn/releases/latest).
+
+### Desktop app
+
+- **Windows:** run `idle-master-desktop-<version>-windows-x64-setup.exe`. It installs for your user only, with no admin rights. SmartScreen may warn, because the installer isn't code-signed: choose "More info", then "Run anyway".
+- **Debian, Ubuntu and similar:** `sudo apt install ./idle-master-desktop-<version>-linux-x64.deb`. This also puts the `idle-master` terminal command on your PATH.
+- **Other Linux:** make `idle-master-desktop-<version>-linux-x64.AppImage` executable (`chmod +x`) and run it.
+
+Sign in with the QR code it shows. Closing the window keeps idling in the tray; quit from the tray menu, or turn that off under Settings, This computer. On GNOME, tray icons need the AppIndicator extension; without it, open the app again to bring its window back.
+
+The app and the terminal interface share the same session, settings, lists and statistics. Only one of them idles at a time.
+
+### Terminal interface
+
+Each binary contains everything it needs; there is nothing else to install.
 
 **Linux** (`idle-master-<version>-linux-x64`, or `-linux-arm64` for a Raspberry Pi 4/5 or other 64-bit ARM machine):
 
@@ -126,6 +140,7 @@ To idle on a headless Linux machine and keep going after reboots, run `idle-mast
 1. `idle-master logout` deletes the saved session.
 2. In your Steam account settings, under Authorized devices, remove "Idle Master on <your computer's name>".
 3. Delete the binary and the two folders listed under [Where files live](#where-files-live).
+4. For the desktop app: uninstall "Idle Master" from Windows' Installed apps, or `sudo apt remove idle-master` on Debian and Ubuntu, or delete the AppImage. Its own settings are in `io.github.adis.idlemaster` in your config folder (`%APPDATA%` on Windows, `~/.config` on Linux).
 
 ## Use at your own risk
 
