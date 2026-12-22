@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, screen, within } from "@testing-library/react";
+import type { Shell, ShellPrefs } from "../../src/core/shell.tsx";
 import { game, state } from "./fakes.ts";
 import { open } from "./render.tsx";
 
@@ -99,5 +100,42 @@ describe("settings", () => {
     await user.click(trigger);
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     expect(transport.commands()).toEqual([{ type: "logout" }]);
+  });
+
+  test("in a browser there is no This computer panel", () => {
+    openSettings();
+    expect(screen.queryByRole("region", { name: "This computer" })).toBeNull();
+  });
+
+  test("in the desktop app, This computer switches go to the shell", async () => {
+    let prefs: ShellPrefs = { closeToTray: true, startWithSystem: false, notifyDrops: true };
+    const calls: [string, boolean][] = [];
+    const shell: Shell = {
+      getPrefs: async () => prefs,
+      setPref: async (key, value) => {
+        calls.push([key, value]);
+        if (key === "startWithSystem") throw "Could not change starting with the system.";
+        prefs = { ...prefs, [key]: value };
+        return prefs;
+      },
+    };
+    window.location.hash = "#settings";
+    const { user } = open(state(), { shell });
+    const panel = await screen.findByRole("region", { name: "This computer" });
+    const tray = within(panel).getByRole("switch", { name: "Close to tray" });
+    expect(tray).toHaveProperty("checked", true);
+    await user.click(tray);
+    expect(calls).toEqual([["closeToTray", false]]);
+    expect(tray).toHaveProperty("checked", false);
+
+    // A change the OS refuses goes back, with a message.
+    const start = within(panel).getByRole("switch", { name: "Start with the system" });
+    await user.click(start);
+    expect(start).toHaveProperty("checked", false);
+    expect(
+      within(screen.getByRole("region", { name: "Notifications" })).getByText(
+        "Could not change starting with the system.",
+      ),
+    ).toBeTruthy();
   });
 });
