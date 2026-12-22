@@ -3,6 +3,7 @@ import type { ServeState } from "../../../src/serve/protocol.ts";
 import type { BadgeGame } from "../../../src/steam/community/badges.ts";
 import type { LogLine } from "../../../src/ui/app-model.ts";
 import { useCore, useCoreStore } from "../core/context.tsx";
+import { useBlacklist } from "./blacklist.ts";
 import { countdown, duration, hours, plural, splitStamp, storePage } from "./format.ts";
 import { GameArt } from "./GameArt.tsx";
 import { Icon, type IconName } from "./icons.tsx";
@@ -333,10 +334,8 @@ function RunPanel({ state }: { state: ServeState }) {
 }
 
 function GameCard({ game, together }: { game: BadgeGame; together: boolean }) {
-  const store = useCoreStore();
-  const { state } = useCore();
+  const blacklist = useBlacklist();
   const pct = Math.min(100, Math.round((game.hoursPlayed / TOGETHER_UNTIL_HOURS) * 100));
-  const blacklist = state?.settings.blacklist ?? [];
   return (
     <article className="game">
       <GameArt appId={game.appId} className="game-art" />
@@ -354,12 +353,7 @@ function GameCard({ game, together }: { game: BadgeGame; together: boolean }) {
                 label: "Blacklist this game",
                 icon: "block",
                 danger: true,
-                onSelect: () =>
-                  store.send({
-                    type: "setList",
-                    list: "blacklist",
-                    appIds: [...new Set([...blacklist, game.appId])],
-                  }),
+                onSelect: () => blacklist.add([game.appId]),
               },
             ]}
           >

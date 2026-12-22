@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ServeState } from "../../../src/serve/protocol.ts";
-import { useCoreStore } from "../core/context.tsx";
+import { useBlacklist } from "./blacklist.ts";
 import { hours, plural, storePage } from "./format.ts";
 import { GameArt } from "./GameArt.tsx";
 import {
@@ -19,7 +19,6 @@ import { Icon } from "./icons.tsx";
 import { MenuButton } from "./Menu.tsx";
 
 export function Games({ state }: { state: ServeState }) {
-  const store = useCoreStore();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [sortBy, setSortBy] = useState<SortBy>("order");
@@ -54,10 +53,7 @@ export function Games({ state }: { state: ServeState }) {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const saveBlacklist = (ids: Iterable<number>) =>
-    store.send({ type: "setList", list: "blacklist", appIds: [...new Set(ids)] });
-  const addToBlacklist = (ids: number[]) => saveBlacklist([...blacklist, ...ids]);
-  const removeFromBlacklist = (id: number) => saveBlacklist(blacklist.filter((b) => b !== id));
+  const { add: addToBlacklist, remove: removeFromBlacklist } = useBlacklist();
 
   const toggle = (id: number) => {
     const next = new Set(selected);

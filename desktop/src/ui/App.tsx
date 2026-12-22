@@ -8,6 +8,7 @@ import { NowIdling } from "./NowIdling.tsx";
 import { Settings } from "./Settings.tsx";
 import { SignIn } from "./SignIn.tsx";
 import { Stats } from "./Stats.tsx";
+import { ToastProvider, useToast } from "./toasts.tsx";
 
 export type Screen = "now" | "games" | "lists" | "stats" | "settings";
 
@@ -20,6 +21,28 @@ const NAV: { screen: Screen; label: string; icon: IconName }[] = [
 ];
 
 export function App() {
+  return (
+    <ToastProvider>
+      <ErrorToasts />
+      <Screens />
+    </ToastProvider>
+  );
+}
+
+/** A command the core turned down shows as a warning toast. */
+function ErrorToasts() {
+  const { lastError, errors } = useCore();
+  const toast = useToast();
+  const shown = useRef(errors);
+  useEffect(() => {
+    if (errors === shown.current || !lastError) return;
+    shown.current = errors;
+    toast({ icon: "warn", tone: "warn", text: lastError });
+  }, [errors, lastError, toast]);
+  return null;
+}
+
+function Screens() {
   const { connected, state, version, log } = useCore();
   const [screen, setScreen] = useState<Screen>(screenFromHash);
   const mainRef = useRef<HTMLElement>(null);

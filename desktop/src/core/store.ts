@@ -14,11 +14,20 @@ export interface CoreView {
   log: LogLine[];
   /** The last command that failed, for a message. */
   lastError: string | null;
+  /** Counts failures, so the same message twice still shows twice. */
+  errors: number;
 }
 
 /** Holds what the core last said, for useSyncExternalStore, and sends commands to it. */
 export class CoreStore {
-  #view: CoreView = { connected: false, version: null, state: null, log: [], lastError: null };
+  #view: CoreView = {
+    connected: false,
+    version: null,
+    state: null,
+    log: [],
+    lastError: null,
+    errors: 0,
+  };
   #listeners = new Set<() => void>();
   #nextId = 1;
   #stop: (() => void)[];
@@ -59,15 +68,19 @@ export class CoreStore {
         this.#set({ log: [...this.#view.log, event.line].slice(-LOG_LIMIT) });
         break;
       case "result":
-        if (!event.ok) this.#set({ lastError: event.error });
+        if (!event.ok) this.#fail(event.error);
         break;
       case "error":
-        this.#set({ lastError: event.error });
+        this.#fail(event.error);
         break;
       case "bye":
         this.#set({ connected: false });
         break;
     }
+  }
+
+  #fail(error: string): void {
+    this.#set({ lastError: error, errors: this.#view.errors + 1 });
   }
 
   #set(change: Partial<CoreView>): void {
