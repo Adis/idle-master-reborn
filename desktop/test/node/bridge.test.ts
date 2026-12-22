@@ -1,6 +1,5 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { type Bridge, createBridge } from "../../scripts/bridge.ts";
 
 const ORIGIN = "http://localhost:5173";
