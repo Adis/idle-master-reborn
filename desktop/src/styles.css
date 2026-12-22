@@ -950,6 +950,236 @@ code {
   border-radius: 4px;
 }
 
+/* Stats */
+.accent {
+  color: var(--orange);
+}
+.stats-lead {
+  margin: 10px 0 0;
+  max-width: 60ch;
+  font-size: 20px;
+  line-height: 1.45;
+}
+.stats-lead strong {
+  font: 700 26px / 1 var(--display);
+}
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+.stats > .panel {
+  flex: 1 1 300px;
+}
+.totals {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 14px;
+}
+.totals dt {
+  color: var(--mute);
+  font-size: 14px;
+}
+.totals dd {
+  margin: 2px 0 0;
+  font: 700 26px / 1.2 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.stats-table-title {
+  margin: 0;
+  padding: 18px 20px 8px;
+}
+.stats-empty {
+  margin: 0;
+  padding: 0 20px 20px;
+}
+
+/* Settings */
+.settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  align-items: flex-start;
+}
+.modes,
+.settings-side {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+.settings-side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.modes {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.modes legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+}
+.mode {
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.mode[data-checked] {
+  border-color: var(--blue);
+  background: #18253a;
+}
+.mode input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--blue);
+}
+.mode-label {
+  display: block;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mode input:disabled + div .mode-label {
+  color: var(--mute);
+  cursor: default;
+}
+.mode-about {
+  margin: 2px 0 0;
+  color: var(--mute);
+  font-size: 14px;
+}
+.mode-warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--orange);
+}
+.mode-link {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 14px;
+}
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.setting-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.setting-label {
+  font-weight: 600;
+}
+.setting-hint {
+  color: var(--mute);
+  font-size: 14px;
+}
+.setting select.field {
+  flex: none;
+  min-width: 190px;
+}
+/* A switch drawn over a real checkbox, so it keeps its role and keyboard. */
+.switch {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 46px;
+  height: 28px;
+  margin: 8px 0;
+  border-radius: 99px;
+  background: var(--raised);
+  border: 1px solid var(--control);
+  cursor: pointer;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--mute);
+  transition: transform 0.15s;
+}
+.switch:checked {
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.switch:checked::after {
+  background: #0b1422;
+  transform: translateX(18px);
+}
+.stepper {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.stepper .icon-btn {
+  width: 44px;
+  height: 44px;
+  color: var(--ink);
+}
+.stepper .icon-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.stepper-value {
+  min-width: 52px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--control);
+  border-radius: 9px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.btn-danger {
+  color: var(--red);
+  border-color: #8a4b4b;
+}
+.btn-danger:hover {
+  background: #2a1d21;
+}
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: #05070acc;
+}
+.dialog {
+  width: min(440px, 100%);
+  background: var(--panel);
+  border: 1px solid var(--control);
+  border-radius: 14px;
+  padding: 22px;
+}
+.dialog p {
+  margin: 0;
+}
+.dialog-actions {
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
