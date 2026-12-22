@@ -41,6 +41,32 @@ jobs:
       - run: bun run test
       - run: bun run build
 
+  desktop-shell:
+    name: Desktop shell (Rust format, lint, test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop/src-tauri
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      # Tauri's Linux build needs WebKitGTK and the tray library.
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+        working-directory: .
+      # The shell embeds the built window, so it has to exist before cargo runs.
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - run: bun install --frozen-lockfile && bun run build
+        working-directory: desktop
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
   test-windows:
     name: Test on Windows
     runs-on: windows-latest
