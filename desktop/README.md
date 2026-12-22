@@ -35,6 +35,14 @@ The app carries the core as a Tauri sidecar: `bun run sidecar` compiles it with
 `tauri dev` and `tauri build` run it first. Installed, the core sits next to the app as
 `idle-master`, so the Linux packages also put the `idle-master` command on PATH.
 
+### Tray
+
+Closing the window keeps the app idling in the tray; Quit in the tray menu ends it, and
+the core stops idling and tells Steam first. The menu shows what the idler is doing and
+offers Pause, Resume or Start idling. Opening the app again shows the window of the one
+already running, which also helps on desktops that hide tray icons (GNOME without the
+AppIndicator extension).
+
 ### Checks
 
 ```sh
