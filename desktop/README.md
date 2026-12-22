@@ -50,6 +50,13 @@ Settings → This computer (only in the app) has Close to tray, Start with the s
 the window is hidden or in the background). The first and last are kept in `prefs.json`
 in the app's config folder; starting with the system is the OS's own setting.
 
+### Installers
+
+The "Desktop installers" workflow builds them on every pull request that touches the app
+or the core, and on main: AppImage and .deb on Ubuntu 22.04 (so they run on older glibc),
+and an NSIS .exe on Windows. Download them from the run's artifacts. They are unsigned:
+Windows SmartScreen warns on first run.
+
 ### Checks
 
 ```sh

@@ -1,0 +1,93 @@
+name: Desktop installers
+
+# Builds the desktop app's installers: AppImage and .deb on Linux, an NSIS .exe on
+# Windows. They are unsigned, so Windows SmartScreen warns on first run.
+on:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "src/**"
+      - "scripts/build.ts"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/desktop.yml"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Installers for ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest supported Ubuntu, so the AppImage runs on older glibc too.
+          - name: Linux x64
+            os: ubuntu-22.04
+            bundles: appimage,deb
+            artifact: idle-master-desktop-linux-x64
+            files: |
+              desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+              desktop/src-tauri/target/release/bundle/deb/*.deb
+          - name: Windows x64
+            os: windows-latest
+            bundles: nsis
+            artifact: idle-master-desktop-windows-x64
+            files: desktop/src-tauri/target/release/bundle/nsis/*.exe
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - name: Linux build tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
+        working-directory: desktop
+      # Builds the window and the core (the sidecar) first, through beforeBuildCommand.
+      - run: bun run tauri build --bundles ${{ matrix.bundles }}
+        working-directory: desktop
+
+      - name: Check the .deb carries both programs
+        if: runner.os == 'Linux'
+        run: |
+          deb=$(ls desktop/src-tauri/target/release/bundle/deb/*.deb)
+          mkdir "$RUNNER_TEMP/deb"
+          dpkg-deb -x "$deb" "$RUNNER_TEMP/deb"
+          test -x "$RUNNER_TEMP/deb/usr/bin/idle-master-desktop"
+          "$RUNNER_TEMP/deb/usr/bin/idle-master" --version
+          ls -la desktop/src-tauri/target/release/bundle/appimage/ desktop/src-tauri/target/release/bundle/deb/
+
+      - name: Install silently and check the installed core
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          Start-Process -FilePath $installer.FullName -ArgumentList "/S" -Wait
+          $dir = Join-Path $env:LOCALAPPDATA "Idle Master"
+          Get-ChildItem $dir
+          if (-not (Test-Path (Join-Path $dir "idle-master-desktop.exe"))) { throw "The app is not installed in $dir" }
+          $PSNativeCommandUseErrorActionPreference = $false
+          & (Join-Path $dir "idle-master.exe") --version
+          if ($LASTEXITCODE -ne 0) { throw "The installed core did not run" }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
