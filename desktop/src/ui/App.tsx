@@ -5,7 +5,9 @@ import { Games } from "./Games.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { Lists } from "./Lists.tsx";
 import { NowIdling } from "./NowIdling.tsx";
+import { Settings } from "./Settings.tsx";
 import { SignIn } from "./SignIn.tsx";
+import { Stats } from "./Stats.tsx";
 
 export type Screen = "now" | "games" | "lists" | "stats" | "settings";
 
@@ -91,8 +93,10 @@ export function App() {
             <Games state={state} />
           ) : screen === "lists" ? (
             <Lists state={state} />
+          ) : screen === "stats" ? (
+            <Stats state={state} />
           ) : (
-            <NotYet label={label} />
+            <Settings state={state} />
           ))}
       </main>
     </div>
@@ -150,16 +154,5 @@ function Status({ connected, state }: { connected: boolean; state: ServeState | 
       <span className="dot" style={{ background: color }} aria-hidden="true" />
       {text}
     </div>
-  );
-}
-
-function NotYet({ label }: { label: string }) {
-  return (
-    <>
-      <h1 className="page-title">{label}</h1>
-      <p className="page-sub">
-        This screen comes in a later update. The terminal interface has it today.
-      </p>
-    </>
   );
 }
