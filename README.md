@@ -14,21 +14,11 @@ This is a port of [Idle Master Extended](https://github.com/jonas-med-ett-s/idle
 
 ## Install
 
-Download the file for your system from the [latest release](https://github.com/Adis/idle-master-reborn/releases/latest).
+Download the file for your system from the [latest release](https://github.com/Adis/idle-master-reborn/releases/latest). Its Downloads table splits the files in two: **terminal only**, or the **desktop app**. You only need one.
 
-### Desktop app
+### Terminal only
 
-- **Windows:** run `idle-master-desktop-<version>-windows-x64-setup.exe`. It installs for your user only, with no admin rights. SmartScreen may warn, because the installer isn't code-signed: choose "More info", then "Run anyway".
-- **Debian, Ubuntu and similar:** `sudo apt install ./idle-master-desktop-<version>-linux-x64.deb`. This also puts the `idle-master` terminal command on your PATH.
-- **Other Linux:** make `idle-master-desktop-<version>-linux-x64.AppImage` executable (`chmod +x`) and run it.
-
-Sign in with the QR code it shows. Closing the window keeps idling in the tray; quit from the tray menu, or turn that off under Settings, This computer. On GNOME, tray icons need the AppIndicator extension; without it, open the app again to bring its window back.
-
-The app and the terminal interface share the same session, settings, lists and statistics. Only one of them idles at a time.
-
-### Terminal interface
-
-Each binary contains everything it needs; there is nothing else to install.
+One file with everything it needs; there is nothing else to install. Pick this for servers, SSH, or if you just prefer the terminal.
 
 **Linux** (`idle-master-<version>-linux-x64`, or `-linux-arm64` for a Raspberry Pi 4/5 or other 64-bit ARM machine):
 
@@ -42,6 +32,18 @@ idle-master --version
 If `idle-master` is not found, add `~/.local/bin` to your `PATH`.
 
 **Windows** (`idle-master-<version>-windows-x64.exe`): put it in a folder of your choice, rename it to `idle-master.exe` if you like, and run it from Windows Terminal or PowerShell. Windows SmartScreen may warn the first time, because the file isn't code-signed: choose "More info", then "Run anyway". The old `cmd.exe` console can draw the sign-in QR code badly; Windows Terminal is recommended.
+
+### Desktop app
+
+A window and a tray icon, running the same idler as the terminal interface.
+
+- **Windows:** run `idle-master-desktop-<version>-windows-x64-setup.exe`. It installs for your user only, with no admin rights. SmartScreen may warn, because the installer isn't code-signed: choose "More info", then "Run anyway".
+- **Debian, Ubuntu and similar:** `sudo apt install ./idle-master-desktop-<version>-linux-x64.deb`. This also puts the `idle-master` terminal command on your PATH.
+- **Other Linux:** make `idle-master-desktop-<version>-linux-x64.AppImage` executable (`chmod +x`) and run it.
+
+Sign in with the QR code it shows. Closing the window keeps idling in the tray; quit from the tray menu, or turn that off under Settings, This computer. On GNOME, tray icons need the AppIndicator extension; without it, open the app again to bring its window back.
+
+The app and the terminal interface share the same session, settings, lists and statistics. Only one of them idles at a time.
 
 **Check the download** (optional): the release has a `SHA256SUMS` file. On Linux, run `sha256sum -c SHA256SUMS --ignore-missing` in the download folder. On Windows, compare the output of `Get-FileHash idle-master-*.exe` with the line in the file.
 
