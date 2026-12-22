@@ -1,0 +1,3 @@
+[test]
+# The desktop window has its own tests and setup: run them from desktop/.
+root = "test"
