@@ -2,6 +2,26 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-22
+
+### Desktop app (new)
+
+A desktop app for Linux and Windows, next to the terminal interface. It runs the same idler and keeps the same settings, lists and statistics.
+
+- Screens: Now idling (with game art from Steam), Sign in with a QR code, Games (search, filters, sort, blacklist several at once), Lists (blacklist and whitelist), Stats and Settings.
+- Undo after blacklisting a game. Warnings when something fails.
+- Keeps idling in the tray when you close the window, with Pause, Resume and Quit in the tray menu. Can start with the system, in the tray. Notifies you of card drops while the window is hidden.
+- Built to WCAG 2.2 AA: full keyboard use, screen reader names and announcements for drops, and no ticking countdowns read aloud.
+- Installers: `idle-master-desktop-<version>-windows-x64-setup.exe`, `-linux-x64.deb` and `-linux-x64.AppImage`. They are not code-signed, so Windows SmartScreen warns on first run. The .deb also puts the `idle-master` command on your PATH.
+
+### Terminal interface
+
+- Verbose mode: press `v` to list every game instead of "and N more", with more detail in the log.
+- Long lines wrap instead of being cut off, and the banner stays at the top when the window has room.
+- Quitting while Steam pages load stops at once.
+- Only one Idle Master idles an account at a time: a second copy, in a terminal or the desktop app, says which one is idling instead of knocking it off Steam.
+- `idle-master serve --stdio` runs the idler for another program, with newline-delimited JSON on stdin and stdout. The desktop app uses it.
+
 ## [1.0.1] - 2026-12-19
 
 No changes to the program since 1.0.0. This release brings the changelog up to date.
