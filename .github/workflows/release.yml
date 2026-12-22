@@ -89,9 +89,14 @@ jobs:
           $version = & $exe.FullName --version
           if ($version -ne "${{ needs.verify.outputs.version }}") { throw "--version printed '$version'" }
 
+  desktop:
+    name: Desktop installers
+    needs: verify
+    uses: ./.github/workflows/desktop.yml
+
   publish:
     name: Publish the release
-    needs: [verify, build, smoke-windows]
+    needs: [verify, build, smoke-windows, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
