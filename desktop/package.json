@@ -6,7 +6,7 @@
     "dev": "bun scripts/dev.ts",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test ./test/dom --preload ./test/dom/setup.ts && bun test ./test/node"
   },
   "dependencies": {
     "@fontsource/chakra-petch": "^5.3.1",

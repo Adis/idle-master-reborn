@@ -20,7 +20,7 @@ idling and tells Steam first.
 
 ```sh
 bun run typecheck
-bun test
+bun run test
 bun run build          # dist/, for the desktop shell
 ```
 

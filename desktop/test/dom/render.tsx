@@ -1,9 +1,9 @@
 import { act, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ServeState } from "../../src/serve/protocol.ts";
-import { CoreProvider } from "../src/core/context.tsx";
-import { CoreStore } from "../src/core/store.ts";
-import { App } from "../src/ui/App.tsx";
+import type { ServeState } from "../../../src/serve/protocol.ts";
+import { CoreProvider } from "../../src/core/context.tsx";
+import { CoreStore } from "../../src/core/store.ts";
+import { App } from "../../src/ui/App.tsx";
 import { FakeTransport } from "./fakes.ts";
 
 /** Renders the app connected to a fake core that has sent hello and `initial`. */
