@@ -258,6 +258,7 @@ function StateCard({ state, log }: { state: ServeState; log: LogLine[] }) {
   return (
     <section
       className={view.done ? "panel state state-done" : "panel state"}
+      data-focus-home
       aria-labelledby="state-title"
     >
       <span
@@ -392,7 +393,11 @@ function IdlingGames({ state }: { state: ServeState }) {
         : "Idling";
   return (
     <div className="split">
-      <section style={{ flex: "3 1 520px", minWidth: 0 }} aria-labelledby="idling-title">
+      <section
+        style={{ flex: "3 1 520px", minWidth: 0 }}
+        data-focus-home
+        aria-labelledby="idling-title"
+      >
         <h2 id="idling-title" className="section-title">
           {title}
         </h2>

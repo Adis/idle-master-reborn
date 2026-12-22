@@ -83,8 +83,8 @@ export function SignIn({ state, log }: { state: ServeState; log: LogLine[] }) {
         </span>
         Idle Master
       </header>
-      <main className="signin-main">
-        <section className="panel signin-card" aria-labelledby="signin-title">
+      <main className="signin-main" data-focus-home aria-labelledby="signin-title">
+        <section className="panel signin-card" data-focus-home aria-labelledby="signin-title">
           <div className="qr-frame">
             {signIn && !failure ? (
               <QrCode text={signIn.qrUrl} />

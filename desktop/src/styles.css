@@ -473,6 +473,10 @@ kbd {
   flex: none;
   background: var(--raised);
 }
+/* Takes the focus when a control inside goes away; the ring is for controls. */
+[data-focus-home]:focus {
+  outline: none;
+}
 .activity {
   list-style: none;
   margin: 0;

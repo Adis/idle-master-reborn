@@ -138,7 +138,7 @@ function ListPanel({
     typedId !== null && !ids.includes(typedId) && !matches.some((g) => g.appId === typedId);
 
   return (
-    <section className="panel list-panel" aria-labelledby={titleId}>
+    <section className="panel list-panel" data-focus-home aria-labelledby={titleId}>
       <div className="list-head">
         <h2 id={titleId} className="section-title" style={{ margin: 0 }}>
           {title}
