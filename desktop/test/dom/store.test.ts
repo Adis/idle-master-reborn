@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CoreStore } from "../src/core/store.ts";
+import { CoreStore } from "../../src/core/store.ts";
 import { FakeTransport, logLine, state } from "./fakes.ts";
 
 describe("core store", () => {

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ServeState } from "../../src/serve/protocol.ts";
-import { CoreProvider } from "../src/core/context.tsx";
-import { CoreStore } from "../src/core/store.ts";
-import { App } from "../src/ui/App.tsx";
+import type { ServeState } from "../../../src/serve/protocol.ts";
+import { CoreProvider } from "../../src/core/context.tsx";
+import { CoreStore } from "../../src/core/store.ts";
+import { App } from "../../src/ui/App.tsx";
 import { FakeTransport, idlingState, logLine, state } from "./fakes.ts";
 
 afterEach(cleanup);

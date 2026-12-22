@@ -38,7 +38,7 @@ jobs:
         working-directory: .
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
-      - run: bun test
+      - run: bun run test
       - run: bun run build
 
   test-windows:

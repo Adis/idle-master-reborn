@@ -1,7 +1,7 @@
-import type { Event, Request, ServeState } from "../../src/serve/protocol.ts";
-import type { BadgeGame } from "../../src/steam/community/badges.ts";
-import type { LogLine } from "../../src/ui/app-model.ts";
-import type { Transport } from "../src/core/transport.ts";
+import type { Event, Request, ServeState } from "../../../src/serve/protocol.ts";
+import type { BadgeGame } from "../../../src/steam/community/badges.ts";
+import type { LogLine } from "../../../src/ui/app-model.ts";
+import type { Transport } from "../../src/core/transport.ts";
 
 export class FakeTransport implements Transport {
   sent: Request[] = [];
