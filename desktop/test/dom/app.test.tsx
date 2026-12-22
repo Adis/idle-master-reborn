@@ -1,30 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import type { ServeState } from "../../../src/serve/protocol.ts";
-import { CoreProvider } from "../../src/core/context.tsx";
-import { CoreStore } from "../../src/core/store.ts";
-import { App } from "../../src/ui/App.tsx";
-import { FakeTransport, idlingState, logLine, state } from "./fakes.ts";
+import { act, cleanup, screen, within } from "@testing-library/react";
+import { idlingState, logLine, state } from "./fakes.ts";
+import { open } from "./render.tsx";
 
 afterEach(cleanup);
-
-function open(initial: ServeState) {
-  const transport = new FakeTransport();
-  const store = new CoreStore(transport);
-  render(
-    <CoreProvider store={store}>
-      <App />
-    </CoreProvider>,
-  );
-  act(() => {
-    transport.connect();
-    transport.emit({ type: "hello", version: "1.0.1", protocol: 1 });
-    transport.emit({ type: "state", state: initial });
-  });
-  const set = (next: ServeState) => act(() => transport.emit({ type: "state", state: next }));
-  return { transport, store, set, user: userEvent.setup() };
-}
 
 describe("shell", () => {
   test("has a main landmark, named nav links and the account", () => {
@@ -106,12 +85,6 @@ describe("now idling", () => {
   test("Steam busy elsewhere shows a banner", () => {
     open(idlingState({ phase: "busy-elsewhere" }));
     expect(screen.getByRole("status").textContent).toContain("Steam is in use on another device");
-  });
-
-  test("signed out says how to sign in", () => {
-    open(state({ phase: "signed-out", account: null }));
-    expect(screen.getByRole("heading", { name: "Not signed in" })).toBeTruthy();
-    expect(screen.getByText(/idle-master login/)).toBeTruthy();
   });
 
   test("an error shows the last error line and Try again", async () => {

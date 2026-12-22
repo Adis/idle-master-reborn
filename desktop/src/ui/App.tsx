@@ -3,6 +3,7 @@ import type { ServeState } from "../../../src/serve/protocol.ts";
 import { useCore } from "../core/context.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { NowIdling } from "./NowIdling.tsx";
+import { SignIn } from "./SignIn.tsx";
 
 export type Screen = "now" | "games" | "lists" | "stats" | "settings";
 
@@ -15,7 +16,7 @@ const NAV: { screen: Screen; label: string; icon: IconName }[] = [
 ];
 
 export function App() {
-  const { connected, state, version } = useCore();
+  const { connected, state, version, log } = useCore();
   const [screen, setScreen] = useState<Screen>(screenFromHash);
   const mainRef = useRef<HTMLElement>(null);
   const label = NAV.find((n) => n.screen === screen)?.label ?? "";
@@ -34,6 +35,10 @@ export function App() {
   useEffect(() => {
     document.title = `${label} · Idle Master`;
   }, [label]);
+
+  if (connected && (state?.phase === "signed-out" || state?.phase === "signing-in")) {
+    return <SignIn state={state} log={log} />;
+  }
 
   return (
     <div className="shell">

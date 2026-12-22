@@ -203,24 +203,6 @@ function stateView(state: ServeState, log: LogLine[]): StateView {
         title: "Reading your badges",
         body: "Finding games with card drops left.",
       };
-    case "signing-in":
-      return {
-        pill: "Signing in",
-        pillKind: "blue",
-        icon: "key",
-        iconColor: "var(--blue)",
-        title: "Waiting for the Steam app",
-        body: "Approve the sign-in on your phone.",
-      };
-    case "signed-out":
-      return {
-        pill: "Signed out",
-        pillKind: "bad",
-        icon: "key",
-        iconColor: "var(--red)",
-        title: "Not signed in",
-        body: "Sign in once with the Steam mobile app. Until the sign-in screen is here, run idle-master login in a terminal, then start idling.",
-      };
     case "done":
       return {
         pill: "Run complete",
