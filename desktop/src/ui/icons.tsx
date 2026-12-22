@@ -67,6 +67,8 @@ const PATHS = {
       <path d="M20 20l-4.2-4.2" />
     </>
   ),
+  x: <path d="M6 6l12 12M18 6L6 18" />,
+  plus: <path d="M12 5v14M5 12h14" />,
   phone: (
     <>
       <rect x="7" y="2.5" width="10" height="19" rx="2" />
