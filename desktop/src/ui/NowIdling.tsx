@@ -3,15 +3,8 @@ import type { ServeState } from "../../../src/serve/protocol.ts";
 import type { BadgeGame } from "../../../src/steam/community/badges.ts";
 import type { LogLine } from "../../../src/ui/app-model.ts";
 import { useCore, useCoreStore } from "../core/context.tsx";
-import {
-  countdown,
-  duration,
-  headerImage,
-  hours,
-  plural,
-  splitStamp,
-  storePage,
-} from "./format.ts";
+import { countdown, duration, hours, plural, splitStamp, storePage } from "./format.ts";
+import { GameArt } from "./GameArt.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { MenuButton } from "./Menu.tsx";
 
@@ -336,20 +329,6 @@ function RunPanel({ state }: { state: ServeState }) {
         </div>
       </div>
     </section>
-  );
-}
-
-function GameArt({ appId, className }: { appId: number; className: string }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) return <div className={className} aria-hidden="true" />;
-  return (
-    <img
-      className={className}
-      src={headerImage(appId)}
-      alt=""
-      loading="lazy"
-      onError={() => setFailed(true)}
-    />
   );
 }
 

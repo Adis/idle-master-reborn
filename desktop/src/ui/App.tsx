@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ServeState } from "../../../src/serve/protocol.ts";
 import { useCore } from "../core/context.tsx";
+import { Games } from "./Games.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { NowIdling } from "./NowIdling.tsx";
 import { SignIn } from "./SignIn.tsx";
@@ -82,7 +83,14 @@ export function App() {
             Lost the connection to the idler. Trying again…
           </div>
         ) : null}
-        {state && (screen === "now" ? <NowIdling /> : <NotYet label={label} />)}
+        {state &&
+          (screen === "now" ? (
+            <NowIdling />
+          ) : screen === "games" ? (
+            <Games state={state} />
+          ) : (
+            <NotYet label={label} />
+          ))}
       </main>
     </div>
   );
