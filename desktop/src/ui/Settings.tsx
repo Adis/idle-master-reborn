@@ -2,8 +2,10 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import type { IdleMode, SortOrder } from "../../../src/config/settings.ts";
 import type { ServeState } from "../../../src/serve/protocol.ts";
 import { useCoreStore } from "../core/context.tsx";
+import { type ShellPrefKey, type ShellPrefs, useShell } from "../core/shell.tsx";
 import { plural } from "./format.ts";
 import { Icon } from "./icons.tsx";
+import { useToast } from "./toasts.tsx";
 
 /** Steam accepts up to 32 games at once. */
 const MAX_GAMES = 32;
@@ -100,6 +102,7 @@ export function Settings({ state }: { state: ServeState }) {
               onChange={(verbose) => store.send({ type: "setVerbose", verbose })}
             />
           </section>
+          <ThisComputer />
           <AccountPanel account={state.account} />
         </div>
       </div>
@@ -299,6 +302,60 @@ function GamesAtOnce({ value, onChange }: { value: number; onChange: (value: num
         </button>
       </div>
     </div>
+  );
+}
+
+/** Only in the desktop app: how it behaves on this computer. */
+function ThisComputer() {
+  const shell = useShell();
+  const toast = useToast();
+  const [prefs, setPrefs] = useState<ShellPrefs | null>(null);
+
+  useEffect(() => {
+    if (!shell) return;
+    let live = true;
+    shell.getPrefs().then(
+      (p) => live && setPrefs(p),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [shell]);
+
+  if (!shell || !prefs) return null;
+  const change = (key: ShellPrefKey) => (value: boolean) => {
+    setPrefs({ ...prefs, [key]: value });
+    shell.setPref(key, value).then(setPrefs, (error) => {
+      setPrefs(prefs);
+      toast({ icon: "warn", tone: "warn", text: String(error) });
+    });
+  };
+
+  return (
+    <section className="panel" aria-labelledby="settings-computer">
+      <h2 id="settings-computer" className="section-title">
+        This computer
+      </h2>
+      <Toggle
+        label="Close to tray"
+        hint="Closing the window keeps idling in the background. Quit from the tray icon."
+        checked={prefs.closeToTray}
+        onChange={change("closeToTray")}
+      />
+      <Toggle
+        label="Start with the system"
+        hint="Opens in the tray when you log in."
+        checked={prefs.startWithSystem}
+        onChange={change("startWithSystem")}
+      />
+      <Toggle
+        label="Notify on card drops"
+        hint="When the window is hidden or in the background."
+        checked={prefs.notifyDrops}
+        onChange={change("notifyDrops")}
+      />
+    </section>
   );
 }
 

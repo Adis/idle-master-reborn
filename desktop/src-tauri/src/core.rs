@@ -60,6 +60,7 @@ impl Core {
                 let mut inner = self.inner.lock().unwrap();
                 let line = inner.backlog.push(text);
                 crate::tray::update(&app, &line.text);
+                crate::notify::on_line(&app, &line.text);
                 let _ = app.emit(LINE_EVENT, line);
             }
             let mut inner = self.inner.lock().unwrap();

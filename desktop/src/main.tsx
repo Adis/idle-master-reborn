@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { CoreProvider } from "./core/context.tsx";
+import { type Shell, ShellProvider, tauriShell } from "./core/shell.tsx";
 import { CoreStore } from "./core/store.ts";
 import { inTauri } from "./core/tauri-transport.ts";
 import { type Transport, WebSocketTransport } from "./core/transport.ts";
@@ -10,7 +11,7 @@ import "./styles.css";
 const root = document.getElementById("root");
 if (!root) throw new Error("No #root element");
 
-async function transport(): Promise<Transport | null> {
+async function connect(): Promise<{ transport: Transport | null; shell: Shell | null }> {
   if (inTauri()) {
     const [{ invoke }, { listen }, { openUrl }, { TauriTransport }] = await Promise.all([
       import("@tauri-apps/api/core"),
@@ -25,22 +26,24 @@ async function transport(): Promise<Transport | null> {
       event.preventDefault();
       void openUrl(link.href);
     });
-    return new TauriTransport({ invoke, listen });
+    return { transport: new TauriTransport({ invoke, listen }), shell: tauriShell(invoke) };
   }
   const url = import.meta.env.VITE_CORE_URL as string | undefined;
-  return url ? new WebSocketTransport(url) : null;
+  return { transport: url ? new WebSocketTransport(url) : null, shell: null };
 }
 
-const chosen = await transport();
-if (!chosen) {
+const { transport, shell } = await connect();
+if (!transport) {
   root.textContent = "Start the window with `bun run dev` in desktop/, so it can reach the idler.";
 } else {
-  const store = new CoreStore(chosen);
+  const store = new CoreStore(transport);
   createRoot(root).render(
     <StrictMode>
-      <CoreProvider store={store}>
-        <App />
-      </CoreProvider>
+      <ShellProvider shell={shell}>
+        <CoreProvider store={store}>
+          <App />
+        </CoreProvider>
+      </ShellProvider>
     </StrictMode>,
   );
 }

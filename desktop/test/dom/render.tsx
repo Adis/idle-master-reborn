@@ -2,18 +2,22 @@ import { act, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ServeState } from "../../../src/serve/protocol.ts";
 import { CoreProvider } from "../../src/core/context.tsx";
+import { type Shell, ShellProvider } from "../../src/core/shell.tsx";
 import { CoreStore } from "../../src/core/store.ts";
 import { App } from "../../src/ui/App.tsx";
 import { FakeTransport } from "./fakes.ts";
 
-/** Renders the app connected to a fake core that has sent hello and `initial`. */
-export function open(initial: ServeState) {
+/** Renders the app connected to a fake core that has sent hello and `initial`, in a
+ * browser (no shell) unless a fake desktop shell is given. */
+export function open(initial: ServeState, { shell = null }: { shell?: Shell | null } = {}) {
   const transport = new FakeTransport();
   const store = new CoreStore(transport);
   render(
-    <CoreProvider store={store}>
-      <App />
-    </CoreProvider>,
+    <ShellProvider shell={shell}>
+      <CoreProvider store={store}>
+        <App />
+      </CoreProvider>
+    </ShellProvider>,
   );
   act(() => {
     transport.connect();

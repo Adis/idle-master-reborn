@@ -43,6 +43,13 @@ offers Pause, Resume or Start idling. Opening the app again shows the window of 
 already running, which also helps on desktops that hide tray icons (GNOME without the
 AppIndicator extension).
 
+### This computer
+
+Settings → This computer (only in the app) has Close to tray, Start with the system
+(opens in the tray, through `tauri-plugin-autostart`) and Notify on card drops (only while
+the window is hidden or in the background). The first and last are kept in `prefs.json`
+in the app's config folder; starting with the system is the OS's own setting.
+
 ### Checks
 
 ```sh
