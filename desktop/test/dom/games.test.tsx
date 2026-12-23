@@ -51,6 +51,12 @@ describe("game rows", () => {
 });
 
 describe("games screen", () => {
+  test("each row's menu cell has text, so WebKitGTK survives a screen reader reading it", () => {
+    openGames();
+    const button = screen.getByRole("button", { name: "More actions for Hollow Lantern" });
+    expect(button.closest("td")?.textContent).toBe("More actions for Hollow Lantern");
+  });
+
   test("lists games in idle order with their status", () => {
     openGames();
     expect(screen.getByRole("heading", { level: 1, name: "Games" })).toBeTruthy();
