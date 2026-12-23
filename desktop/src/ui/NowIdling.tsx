@@ -466,7 +466,13 @@ function Activity({ log }: { log: LogLine[] }): ReactNode {
               const { time, message } = splitStamp(line.text);
               return (
                 <li key={line.id}>
-                  {time && <time>{time}</time>}
+                  {time && (
+                    <time>
+                      {time}
+                      {/* A pause between time and message when read aloud. */}
+                      <span className="visually-hidden">,{" "}</span>
+                    </time>
+                  )}
                   <span className={`tone-${line.tone}`}>{message}</span>
                 </li>
               );

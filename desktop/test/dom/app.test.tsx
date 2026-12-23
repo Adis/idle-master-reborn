@@ -154,7 +154,7 @@ describe("activity", () => {
       within(log)
         .getAllByRole("listitem")
         .map((li) => li.textContent),
-    ).toEqual(["14:02Card dropped: Hollow Lantern, 2 left."]);
+    ).toEqual(["14:02,\u00a0Card dropped: Hollow Lantern, 2 left."]);
   });
 });
 
