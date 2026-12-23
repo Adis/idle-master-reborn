@@ -3,6 +3,7 @@ import type { ServeState } from "../../../src/serve/protocol.ts";
 import { useCore } from "../core/context.tsx";
 import { Games } from "./Games.tsx";
 import { Icon, type IconName } from "./icons.tsx";
+import { keepFocus } from "./keep-focus.ts";
 import { Lists } from "./Lists.tsx";
 import { NowIdling } from "./NowIdling.tsx";
 import { Settings } from "./Settings.tsx";
@@ -21,6 +22,7 @@ const NAV: { screen: Screen; label: string; icon: IconName }[] = [
 ];
 
 export function App() {
+  useEffect(keepFocus, []);
   return (
     <ToastProvider>
       <ErrorToasts />
@@ -94,13 +96,7 @@ function Screens() {
           {version && <div>Version {version}</div>}
         </div>
       </aside>
-      <main
-        ref={mainRef}
-        className="main"
-        tabIndex={-1}
-        aria-label={label}
-        style={{ outline: "none" }}
-      >
+      <main ref={mainRef} className="main" data-focus-home tabIndex={-1} aria-label={label}>
         {!connected && state === null ? (
           <p className="muted">Starting Idle Master…</p>
         ) : !connected ? (
