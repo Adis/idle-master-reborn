@@ -1,6 +1,6 @@
 {
   "name": "idle-master-reborn",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Idle Steam games for trading card drops, from the terminal on Linux and Windows.",
   "license": "GPL-2.0-only",
   "private": true,

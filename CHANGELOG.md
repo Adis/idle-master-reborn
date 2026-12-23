@@ -2,6 +2,17 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2026-12-23
+
+Screen reader fixes for the desktop app. The terminal interface is unchanged.
+
+- Linux: opening Games with the Orca screen reader on no longer crashes the window.
+- Linux: Orca now speaks card drops, pause and resume, errors, Undo messages, sign-in steps and a lost connection. Before, it stayed silent.
+- Keyboard focus moves to a named place when the button you used disappears, such as after Start idling, Remove or Undo.
+- Searching in Games says how many games match, or that none do.
+- Activity is read with a pause between the time and the text.
+- The README explains how to type in text fields with Orca, which otherwise takes single letters as shortcuts (Orca+Z).
+
 ## [1.1.0] - 2026-12-22
 
 ### Desktop app (new)
