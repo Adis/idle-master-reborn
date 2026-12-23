@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { mirrorLiveRegions } from "./core/announce.ts";
 import { CoreProvider } from "./core/context.tsx";
 import { type Shell, ShellProvider, tauriShell } from "./core/shell.tsx";
 import { CoreStore } from "./core/store.ts";
@@ -26,6 +27,11 @@ async function connect(): Promise<{ transport: Transport | null; shell: Shell | 
       event.preventDefault();
       void openUrl(link.href);
     });
+    if (navigator.userAgent.includes("Linux")) {
+      mirrorLiveRegions(document.body, (text) => {
+        void invoke("announce", { text }).catch(() => {});
+      });
+    }
     return { transport: new TauriTransport({ invoke, listen }), shell: tauriShell(invoke) };
   }
   const url = import.meta.env.VITE_CORE_URL as string | undefined;
