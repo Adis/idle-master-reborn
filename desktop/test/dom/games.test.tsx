@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { gameRows } from "../../src/ui/games-model.ts";
 import { game, HARBOR, HOLLOW, idlingState, STARFALL, state } from "./fakes.ts";
 import { open } from "./render.tsx";
@@ -134,4 +134,17 @@ describe("games screen", () => {
     openGames(state());
     expect(screen.getByText(/Start idling once/)).toBeTruthy();
   });
+});
+
+test("announces how many games a search finds", async () => {
+  const { user } = openGames();
+  const status = screen.getByRole("status");
+  expect(status.textContent).toBe("");
+  const search = screen.getByRole("searchbox", { name: "Search games" });
+  await user.type(search, "hollow");
+  await waitFor(() => expect(status.textContent).toBe("1 game found."));
+  await user.type(search, "zzz");
+  await waitFor(() => expect(status.textContent).toBe("No games match."));
+  await user.clear(search);
+  await waitFor(() => expect(status.textContent).toBe(""));
 });
